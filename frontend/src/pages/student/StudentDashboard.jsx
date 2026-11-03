@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, useNavigate } from 'react-router-dom'
+import PostApprovalHub from './PostApprovalHub'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Layout from '../../components/Layout'
 import api from '../../api/axios'
@@ -11,6 +12,7 @@ import {
 import LocationOnIcon from '@mui/icons-material/LocationOn'
 import PeopleIcon from '@mui/icons-material/People'
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth'
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn'
 import StudentProfile from './StudentProfile'
 import PageHeader from '../../components/PageHeader'
 
@@ -22,6 +24,7 @@ export default function StudentDashboard() {
           <Route index element={<ProgramsPage />} />
           <Route path="programs" element={<ProgramsPage />} />
           <Route path="applications" element={<ApplicationsPage />} />
+          <Route path="applications/:applicationId/post-approval" element={<PostApprovalHub />} />
           <Route path="profile" element={<StudentProfile />} />
         </Routes>
       </Box>
@@ -212,7 +215,7 @@ function ProgramsPage() {
                       />
                     </Stack>
                   </Box>
-                </CardContent>
+              </CardContent>
                 <CardActions sx={{ px: 2, pb: 2, pt: 0 }}>
                   <Button
                     fullWidth
@@ -234,6 +237,7 @@ function ProgramsPage() {
 }
 
 function ApplicationsPage() {
+  const navigate = useNavigate()
   const { data: applications = [], isLoading } = useQuery({
     queryKey: ['myapplications'],
     queryFn: () => api.get('/applications').then(r => r.data),
@@ -331,6 +335,41 @@ function ApplicationsPage() {
                   </Box>
                 ) : (
                   <Alert severity="info" sx={{ borderRadius: 2 }}>No approval history available yet.</Alert>
+                )}
+                {app.status === 'Approved' && (
+                  <Box
+                    sx={{
+                      mt: 3,
+                      p: 2,
+                      bgcolor: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      borderRadius: 2,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 2,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle2" fontWeight={700} color="#166534">
+                        🎉 Application Officially Approved!
+                      </Typography>
+                      <Typography variant="body2" color="#15803d" fontSize={12.5}>
+                        Access your Pre-Departure Student Checklist and submit your Consolidated Honorarium Claim.
+                      </Typography>
+                    </Box>
+                    <Button
+                      variant="contained"
+                      color="success"
+                      size="small"
+                      startIcon={<AssignmentTurnedInIcon />}
+                      onClick={() => navigate(`/student/applications/${app.id}/post-approval`)}
+                      sx={{ fontWeight: 700, textTransform: 'none', py: 0.8 }}
+                    >
+                      Open Post-Approval Hub
+                    </Button>
+                  </Box>
                 )}
               </CardContent>
             </Card>

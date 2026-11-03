@@ -9,6 +9,8 @@ import Layout from './components/Layout';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
 import AdminApplicationsPage from './pages/admin/AdminApplicationsPage';
 import AdminProgramsPage from './pages/admin/AdminProgramsPage';
+import CohortPostApprovalDashboard from './pages/admin/CohortPostApprovalDashboard';
+import TrackingReportsDashboard from './pages/admin/TrackingReportsDashboard';
 
 function ProtectedRoute({ children, allowedRoles }) {
   const { user } = useAuth();
@@ -45,6 +47,8 @@ export default function App() {
           <Route path="analytics" element={<AdminAnalyticsPage />} />
           <Route path="applications" element={<AdminApplicationsPage />} />
           <Route path="programs" element={<AdminProgramsPage />} />
+          <Route path="post-approval" element={<CohortPostApprovalDashboard />} />
+          <Route path="tracking-reports" element={<TrackingReportsDashboard />} />
         </Route>
         
         <Route path="/mobility/*" element={

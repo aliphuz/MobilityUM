@@ -3,6 +3,7 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Configuration;
 using System;
+using System.IO;
 using System.Linq;
 using Azure.Storage.Sas;
 
@@ -23,9 +24,12 @@ public class BlobService : IBlobService
     }
 
     public async Task<string> UploadAsync(
-        Stream fileStream, string fileName, string contentType)
+        Stream fileStream, string fileName, string contentType, string? folder = null)
     {
-        var uniqueName = $"{Guid.NewGuid()}_{fileName}";
+        var cleanFileName = Path.GetFileName(fileName);
+        var uniqueName = string.IsNullOrWhiteSpace(folder)
+            ? $"{Guid.NewGuid()}_{cleanFileName}"
+            : $"{folder.Trim().TrimEnd('/')}/{Guid.NewGuid()}_{cleanFileName}";
         var blob = _container.GetBlobClient(uniqueName);
 
         await blob.UploadAsync(fileStream, new BlobHttpHeaders

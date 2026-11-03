@@ -90,6 +90,76 @@ namespace Backend.Migrations
                     b.ToTable("ApprovalLogs");
                 });
 
+            modelBuilder.Entity("Domain.Entities.DailyCheckIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CurrentLocation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("StatusNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.ToTable("DailyCheckIns");
+                });
+
+            modelBuilder.Entity("Domain.Entities.HonorariumClaim", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConsolidatedPdfBlobUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReviewRemark")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("ReviewedByActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId")
+                        .IsUnique();
+
+                    b.HasIndex("ReviewedByActorId");
+
+                    b.ToTable("HonorariumClaims");
+                });
+
             modelBuilder.Entity("Domain.Entities.MobilityApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -161,6 +231,85 @@ namespace Backend.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("MobilityPrograms");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProgramGroupReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProgramId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReportPdfBlobUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid>("UploadedByStudentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramId");
+
+                    b.HasIndex("UploadedByStudentId");
+
+                    b.ToTable("ProgramGroupReports");
+                });
+
+            modelBuilder.Entity("Domain.Entities.StudentChecklist", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AssignedRole")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("InsuranceDocumentBlobUrl")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("OutboundFlightTicketBlobUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReturnFlightTicketBlobUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SignedLouBlobUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TShirtSize")
+                        .HasColumnType("text");
+
+                    b.Property<string>("UmGlobeFormBlobUrl")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId")
+                        .IsUnique();
+
+                    b.ToTable("StudentChecklists");
                 });
 
             modelBuilder.Entity("Domain.Entities.StudentProfile", b =>
@@ -316,6 +465,35 @@ namespace Backend.Migrations
                     b.Navigation("Application");
                 });
 
+            modelBuilder.Entity("Domain.Entities.DailyCheckIn", b =>
+                {
+                    b.HasOne("Domain.Entities.MobilityApplication", "Application")
+                        .WithMany("DailyCheckIns")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("Domain.Entities.HonorariumClaim", b =>
+                {
+                    b.HasOne("Domain.Entities.MobilityApplication", "Application")
+                        .WithOne("HonorariumClaim")
+                        .HasForeignKey("Domain.Entities.HonorariumClaim", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", "ReviewedByActor")
+                        .WithMany()
+                        .HasForeignKey("ReviewedByActorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("ReviewedByActor");
+                });
+
             modelBuilder.Entity("Domain.Entities.MobilityApplication", b =>
                 {
                     b.HasOne("Domain.Entities.MobilityProgram", "Program")
@@ -335,6 +513,36 @@ namespace Backend.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Domain.Entities.ProgramGroupReport", b =>
+                {
+                    b.HasOne("Domain.Entities.MobilityProgram", "Program")
+                        .WithMany("GroupReports")
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", "UploadedByStudent")
+                        .WithMany()
+                        .HasForeignKey("UploadedByStudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Program");
+
+                    b.Navigation("UploadedByStudent");
+                });
+
+            modelBuilder.Entity("Domain.Entities.StudentChecklist", b =>
+                {
+                    b.HasOne("Domain.Entities.MobilityApplication", "Application")
+                        .WithOne("Checklist")
+                        .HasForeignKey("Domain.Entities.StudentChecklist", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("Domain.Entities.StudentProfile", b =>
                 {
                     b.HasOne("Domain.Entities.User", "Student")
@@ -350,12 +558,20 @@ namespace Backend.Migrations
                 {
                     b.Navigation("ApprovalLogs");
 
+                    b.Navigation("Checklist");
+
+                    b.Navigation("DailyCheckIns");
+
                     b.Navigation("Documents");
+
+                    b.Navigation("HonorariumClaim");
                 });
 
             modelBuilder.Entity("Domain.Entities.MobilityProgram", b =>
                 {
                     b.Navigation("Applications");
+
+                    b.Navigation("GroupReports");
                 });
 
             modelBuilder.Entity("Domain.Entities.User", b =>

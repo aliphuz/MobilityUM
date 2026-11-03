@@ -13,6 +13,11 @@ public class AppDbContext : DbContext
     public DbSet<ApplicationDocument> ApplicationDocuments => Set<ApplicationDocument>();
     public DbSet<ApprovalLog> ApprovalLogs => Set<ApprovalLog>();
     public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
+    public DbSet<StudentChecklist> StudentChecklists => Set<StudentChecklist>();
+    public DbSet<HonorariumClaim> HonorariumClaims => Set<HonorariumClaim>();
+    public DbSet<ProgramGroupReport> ProgramGroupReports => Set<ProgramGroupReport>();
+    public DbSet<DailyCheckIn> DailyCheckIns => Set<DailyCheckIn>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Store OcrDataJson as PostgreSQL JSONB
@@ -54,5 +59,52 @@ public class AppDbContext : DbContext
             .HasOne(sp => sp.Student)
             .WithOne(u => u.Profile)
             .HasForeignKey<StudentProfile>(sp => sp.StudentId);
+
+        // Post-approval entities configuration
+        modelBuilder.Entity<StudentChecklist>()
+            .Property(c => c.AssignedRole)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<HonorariumClaim>()
+            .Property(h => h.Status)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<StudentChecklist>()
+            .HasOne(c => c.Application)
+            .WithOne(a => a.Checklist)
+            .HasForeignKey<StudentChecklist>(c => c.ApplicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<HonorariumClaim>()
+            .HasOne(h => h.Application)
+            .WithOne(a => a.HonorariumClaim)
+            .HasForeignKey<HonorariumClaim>(h => h.ApplicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<HonorariumClaim>()
+            .HasOne(h => h.ReviewedByActor)
+            .WithMany()
+            .HasForeignKey(h => h.ReviewedByActorId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // Daily Check-Ins
+        modelBuilder.Entity<DailyCheckIn>()
+            .HasOne(d => d.Application)
+            .WithMany(a => a.DailyCheckIns)
+            .HasForeignKey(d => d.ApplicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Program Group Reports
+        modelBuilder.Entity<ProgramGroupReport>()
+            .HasOne(r => r.Program)
+            .WithMany(p => p.GroupReports)
+            .HasForeignKey(r => r.ProgramId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ProgramGroupReport>()
+            .HasOne(r => r.UploadedByStudent)
+            .WithMany()
+            .HasForeignKey(r => r.UploadedByStudentId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -59,8 +59,8 @@ export default function RegisterPage() {
                 value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}
                 sx={{ mb: 3 }} size="small">
                 <MenuItem value="Student">Student</MenuItem>
-                <MenuItem value="AcademicAdvisor">Academic Advisor</MenuItem>
-                <MenuItem value="TdhepAdmin">TDHEP Admin</MenuItem>
+                {/* <MenuItem value="AcademicAdvisor">Academic Advisor</MenuItem>
+                <MenuItem value="TdhepAdmin">TDHEP Admin</MenuItem> */}
                 <MenuItem value="MobilityUniversity">Mobility University</MenuItem>
               </TextField>
               <Button fullWidth type="submit" variant="contained" size="large" disabled={loading}>

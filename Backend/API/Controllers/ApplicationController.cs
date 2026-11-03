@@ -177,6 +177,7 @@ public class ApplicationsController : ControllerBase
             {
                 Id = a.Id,
                 StudentId = a.StudentId,
+                ProgramId = a.ProgramId,
                 StudentName = a.Student.FullName,
                 StudentEmail = a.Student.Email,
                 ProgramName = a.Program.Name,

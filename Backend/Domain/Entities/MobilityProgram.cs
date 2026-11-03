@@ -15,4 +15,5 @@ public class MobilityProgram
     public string? ImageUrl { get; set; }
 
     public ICollection<MobilityApplication> Applications { get; set; } = new List<MobilityApplication>();
+    public ICollection<ProgramGroupReport> GroupReports { get; set; } = new List<ProgramGroupReport>();
 }

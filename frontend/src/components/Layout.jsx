@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { NavLink, useNavigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
@@ -12,6 +11,8 @@ import SchoolIcon from '@mui/icons-material/School'
 import PersonIcon from '@mui/icons-material/Person'
 import DashboardIcon from '@mui/icons-material/Dashboard'
 import NavigateNextIcon from '@mui/icons-material/NavigateNext'
+import TaskAltIcon from '@mui/icons-material/TaskAlt'
+import LocationOnIcon from '@mui/icons-material/LocationOn'
 
 const navItems = {
   Student: [
@@ -26,6 +27,8 @@ const navItems = {
     { to: '/admin/analytics', label: 'Analytics', icon: <BarChartIcon /> },
     { to: '/admin/applications', label: 'Applications', icon: <AssignmentIcon /> },
     { to: '/admin/programs', label: 'Programs', icon: <SchoolIcon /> },
+    { to: '/admin/post-approval', label: 'Post-Approval', icon: <TaskAltIcon /> },
+    { to: '/admin/tracking-reports', label: 'Tracking & Reports', icon: <LocationOnIcon /> },
   ],
   MobilityUniversity: [
     { to: '/mobility', label: 'Dashboard', icon: <DashboardIcon /> },
@@ -105,6 +108,8 @@ export default function Layout({ children }) {
     advisor: 'Advisor Dashboard',
     admin: 'Admin Console',
     analytics: 'Analytics Overview',
+    'post-approval': 'Cohort Post-Approval',
+    'tracking-reports': 'Tracking & Reports',
     mobility: 'Partner Dashboard',
   }
 

@@ -16,4 +16,7 @@ public class MobilityApplication
     public MobilityProgram Program { get; set; } = null!;
     public ICollection<ApplicationDocument> Documents { get; set; } = new List<ApplicationDocument>();
     public ICollection<ApprovalLog> ApprovalLogs { get; set; } = new List<ApprovalLog>();
+    public StudentChecklist? Checklist { get; set; }
+    public HonorariumClaim? HonorariumClaim { get; set; }
+    public ICollection<DailyCheckIn> DailyCheckIns { get; set; } = new List<DailyCheckIn>();
 }

@@ -19,7 +19,7 @@ builder.Services.AddControllers()
         // Root Cause Fix: Register JsonStringEnumConverter so enums serialize as string names rather than integers.
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
     });
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 10 * 1024 * 1024); // 10MB file upload limit
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 50 * 1024 * 1024); // 50MB file upload limit (supports 25MB honorarium PDF uploads)
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -83,7 +83,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173","*")
+        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials());
@@ -98,6 +98,23 @@ builder.Services.AddScoped<IBlobService, BlobService>();
 
 var app = builder.Build();
 
+// Automatically apply pending EF Core database migrations on startup
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    try
+    {
+        var context = services.GetRequiredService<AppDbContext>();
+        await context.Database.MigrateAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred while applying EF Core database migrations.");
+        throw;
+    }
+}
+
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseCors("AllowFrontend");
@@ -105,3 +122,5 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
+
+public partial class Program { }
