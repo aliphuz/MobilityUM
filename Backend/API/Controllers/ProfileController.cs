@@ -169,8 +169,14 @@ public class ProfileController : ControllerBase
 
         var profile = await GetOrCreateProfile();
 
-        using var stream = file.OpenReadStream();
-        var blobUrl = await _blob.UploadAsync(stream, file.FileName, file.ContentType);
+        await using var memoryStream = new MemoryStream();
+        await using (var fileStream = file.OpenReadStream())
+        {
+            await fileStream.CopyToAsync(memoryStream);
+        }
+
+        memoryStream.Position = 0;
+        var blobUrl = await _blob.UploadAsync(memoryStream, file.FileName, file.ContentType);
 
         profile.PassportBlobUrl = blobUrl;
         profile.PassportUploaded = true;
@@ -178,9 +184,9 @@ public class ProfileController : ControllerBase
         OcrResult? ocrResult = null;
         try
         {
-            using var ocrStream = file.OpenReadStream();
+            memoryStream.Position = 0;
             ocrResult = await _ocr.ExtractPassportDataAsync(
-                ocrStream, file.ContentType);
+                memoryStream, file.ContentType);
 
             if (!string.IsNullOrWhiteSpace(ocrResult.DocumentNumber))
                 profile.PassportNumber = ocrResult.DocumentNumber.Trim();
@@ -208,6 +214,8 @@ public class ProfileController : ControllerBase
             message = "Passport uploaded.",
             ocrData = ocrResult == null ? null : new
             {
+                isSuccess = ocrResult.IsSuccess,
+                errorMessage = ocrResult.ErrorMessage,
                 firstName = ocrResult.FirstName,
                 lastName = ocrResult.LastName,
                 documentNumber = ocrResult.DocumentNumber,
@@ -265,8 +273,14 @@ public class ProfileController : ControllerBase
 
         var profile = await GetOrCreateProfile();
 
-        using var stream = file.OpenReadStream();
-        var blobUrl = await _blob.UploadAsync(stream, file.FileName, file.ContentType);
+        await using var memoryStream = new MemoryStream();
+        await using (var fileStream = file.OpenReadStream())
+        {
+            await fileStream.CopyToAsync(memoryStream);
+        }
+
+        memoryStream.Position = 0;
+        var blobUrl = await _blob.UploadAsync(memoryStream, file.FileName, file.ContentType);
 
         profile.VisaBlobUrl = blobUrl;
         profile.VisaUploaded = true;
@@ -301,8 +315,14 @@ public class ProfileController : ControllerBase
 
         var profile = await GetOrCreateProfile();
 
-        using var stream = file.OpenReadStream();
-        var blobUrl = await _blob.UploadAsync(stream, file.FileName, file.ContentType);
+        await using var memoryStream = new MemoryStream();
+        await using (var fileStream = file.OpenReadStream())
+        {
+            await fileStream.CopyToAsync(memoryStream);
+        }
+
+        memoryStream.Position = 0;
+        var blobUrl = await _blob.UploadAsync(memoryStream, file.FileName, file.ContentType);
 
         profile.TranscriptBlobUrl = blobUrl;
         profile.TranscriptUploaded = true;
@@ -311,8 +331,8 @@ public class ProfileController : ControllerBase
         string? rawJson = null;
         try
         {
-            using var ocrStream = file.OpenReadStream();
-            var ocrRes = await _ocr.AnalyzeTranscriptAsync(ocrStream);
+            memoryStream.Position = 0;
+            var ocrRes = await _ocr.AnalyzeTranscriptAsync(memoryStream);
             parsedDto = ocrRes.parsed;
             rawJson = ocrRes.rawJson;
             profile.TranscriptOcrJson = rawJson;

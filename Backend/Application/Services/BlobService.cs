@@ -16,7 +16,15 @@ public class BlobService : IBlobService
 
     public BlobService(IConfiguration config)
     {
-        var connStr = config["Azure:BlobStorage:ConnectionString"]!;
+        var connStr = config["Azure:BlobStorage:ConnectionString"];
+        if (string.IsNullOrWhiteSpace(connStr) ||
+            string.Equals(connStr.Trim(), "SET_IN_USER_SECRETS", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Azure Blob Storage connection string is missing or still set to the placeholder. " +
+                "Set Azure:BlobStorage:ConnectionString in .NET User Secrets.");
+        }
+
         _connectionString = connStr;
         var containerName = config["Azure:BlobStorage:ContainerName"]!;
         _container = new BlobContainerClient(connStr, containerName);

@@ -4,6 +4,8 @@ using Application.DTOs;
 
 public class OcrResult
 {
+    public bool IsSuccess { get; set; }
+    public string ErrorMessage { get; set; } = string.Empty;
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
     public string? DocumentNumber { get; set; }
@@ -16,6 +18,7 @@ public class OcrResult
 
 public interface IOcrService
 {
+    Task<PassportOcrResultDto> AnalyzePassportAsync(Stream fileStream);
     Task<OcrResult> ExtractPassportDataAsync(Stream fileStream, string contentType);
     Task<(TranscriptOcrResultDto parsed, string rawJson)> AnalyzeTranscriptAsync(Stream stream);
 }
