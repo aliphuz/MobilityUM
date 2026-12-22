@@ -7,7 +7,7 @@ import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import {
   Box, Typography, Card, CardContent, Button,
-  Chip, TextField, MenuItem, CircularProgress,
+  Chip, TextField, MenuItem, CardActionArea,
   Alert, Table, TableBody, TableCell, TableHead,
   TableRow, Paper, Grid, TableContainer, IconButton, Collapse, Stack,
   Dialog, DialogTitle, DialogContent, DialogActions
@@ -22,52 +22,71 @@ import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered'
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt'
 import EventAvailableIcon from '@mui/icons-material/EventAvailable'
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import ProgramTentativeGeofencing from './ProgramTentativeGeofencing'
+import EmptyState from '../../components/EmptyState'
+import { useNotify } from '../../components/SnackbarProvider'
+import { tokens } from '../../theme'
+
+const apiErrorText = (e, fallback) => {
+  const data = e?.response?.data
+  if (typeof data === 'string' && data) return data
+  if (data?.message) return data.message
+  return fallback
+}
+const formatDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 
 function StudentRow({ student }) {
   const [open, setOpen] = useState(false)
 
   return (
     <>
-      <TableRow sx={{ '& > *': { borderBottom: 'unset' } }}>
-        <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{student.studentName}</TableCell>
+      <TableRow hover sx={{ '& > *': { borderBottom: open ? 'unset' : undefined } }}>
+        <TableCell sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{student.studentName}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.studentEmail}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.matricNumber || '-'}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.faculty || '-'}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.programme || '-'}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.phoneNumber || '-'}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.passportNumber || '-'}</TableCell>
-        <TableCell sx={{ fontSize: 12 }}>{student.passportExpiry ? new Date(student.passportExpiry).toLocaleDateString() : '-'}</TableCell>
-        <TableCell sx={{ fontSize: 12 }}>{student.visaExpiry ? new Date(student.visaExpiry).toLocaleDateString() : '-'}</TableCell>
+        <TableCell sx={{ fontSize: 12 }}>{formatDate(student.passportExpiry)}</TableCell>
+        <TableCell sx={{ fontSize: 12 }}>{formatDate(student.visaExpiry)}</TableCell>
         <TableCell sx={{ fontSize: 12 }}>{student.advisorName || '-'}</TableCell>
         <TableCell align="right">
-          <IconButton size="small" onClick={() => setOpen(!open)}>
+          <IconButton
+            size="small"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            aria-label={open ? `Hide document details for ${student.studentName}` : `Show document details for ${student.studentName}`}
+          >
             {open ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
           </IconButton>
         </TableCell>
       </TableRow>
 
-      <TableRow sx={{ bgcolor: '#f8fafc' }}>
+      <TableRow sx={{ bgcolor: 'background.default' }}>
         <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={11}>
           <Collapse in={open} timeout="auto" unmountOnExit>
-            <Box sx={{ margin: 2, p: 2.5, bgcolor: '#fff', borderRadius: 1.5, border: '1px solid #e2e8f0' }}>
-              <Typography variant="subtitle2" gutterBottom component="div" fontWeight={700} color="#0f172a" mb={2}>
-                Accepted Student OCR Profile Details
+            <Box sx={{ my: 2 }}>
+              <Typography variant="h4" component="h3" sx={{ fontSize: 14, mb: 1.5 }}>
+                Details read from uploaded documents
               </Typography>
-              
+
               {!student.passportOcrData && !student.transcriptOcrData && (
-                <Typography variant="body2" color="text.secondary">No OCR data available</Typography>
+                <Typography variant="body2" color="text.secondary">This student hasn’t uploaded a passport or transcript yet.</Typography>
               )}
 
               <Grid container spacing={3}>
                 {student.passportOcrData && (
                   <Grid size={{ xs: 12, md: 6 }}>
-                    <Typography variant="body2" fontWeight={700} color="#1e40af" mb={0.5}>PASSPORT OCR INFO</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 500, color: tokens.inkMuted, mb: 0.75 }}>Passport</Typography>
                     <PassportOcrTable ocrData={student.passportOcrData} />
                   </Grid>
                 )}
                 {student.transcriptOcrData && (
                   <Grid size={{ xs: 12, md: 6 }}>
-                    <Typography variant="body2" fontWeight={700} color="#1e40af" mb={0.5}>TRANSCRIPT OCR INFO</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 500, color: tokens.inkMuted, mb: 0.75 }}>Transcript</Typography>
                     <TranscriptOcrTable ocrData={student.transcriptOcrData} />
                   </Grid>
                 )}
@@ -82,6 +101,7 @@ function StudentRow({ student }) {
 
 export default function AdminProgramsPage() {
   const queryClient = useQueryClient()
+  const notify = useNotify()
   const fileInputRef = useRef(null)
   const [selectedProgram, setSelectedProgram] = useState(null)
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -103,9 +123,9 @@ export default function AdminProgramsPage() {
       queryClient.invalidateQueries(['programs'])
       queryClient.invalidateQueries(['program-details', selectedProgram])
       setIsEditOpen(false)
-      alert('Program updated successfully!')
+      notify('Program details saved.')
     },
-    onError: (e) => alert(e.response?.data || 'Failed to update program.'),
+    onError: (e) => notify(apiErrorText(e, 'The changes weren’t saved. Try again.'), 'error'),
   })
 
   const { data: programs = [] } = useQuery({
@@ -136,8 +156,8 @@ export default function AdminProgramsPage() {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
-    } catch (error) {
-      alert('Export failed. Try again.')
+    } catch {
+      notify('The export didn’t download. Try again.', 'error')
     } finally {
       setExporting(false)
     }
@@ -160,8 +180,8 @@ export default function AdminProgramsPage() {
       setUploadMessage(data.message || 'Image uploaded successfully.')
       queryClient.invalidateQueries(['program-details', selectedProgram])
       queryClient.invalidateQueries(['programs'])
-    } catch (error) {
-      alert('Image upload failed.')
+    } catch {
+      notify('The image didn’t upload. Use a JPG or PNG and try again.', 'error')
     } finally {
       setUploadingImage(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -170,17 +190,28 @@ export default function AdminProgramsPage() {
 
   const createMutation = useMutation({
     mutationFn: (data) => api.post('/programs', data),
-    onSuccess: () => { queryClient.invalidateQueries(['programs']); alert('Program created successfully!') },
-    onError: (e) => alert(e.response?.data || 'Failed to create program.'),
+    onSuccess: () => { queryClient.invalidateQueries(['programs']); notify('Program created.') },
+    onError: (e) => notify(apiErrorText(e, 'The program wasn’t created. Check the fields and try again.'), 'error'),
   })
 
   if (selectedProgram && programDetails) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <PageHeader
-          title={programDetails.program?.name}
-          subtitle={`${programDetails.program?.hostUniversity} - ${programDetails.program?.destinationCountry}`}
-        />
+        <Box>
+          <Button
+            size="small"
+            color="inherit"
+            startIcon={<ArrowBackIcon />}
+            onClick={() => setSelectedProgram(null)}
+            sx={{ color: tokens.inkMuted, mb: 1, ml: -1 }}
+          >
+            All programs
+          </Button>
+          <PageHeader
+            title={programDetails.program?.name}
+            subtitle={`${programDetails.program?.hostUniversity}, ${programDetails.program?.destinationCountry}`}
+          />
+        </Box>
         <input
           type="file"
           accept="image/*"
@@ -188,18 +219,15 @@ export default function AdminProgramsPage() {
           style={{ display: 'none' }}
           onChange={handleProgramImage}
         />
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-          <Button variant="outlined" onClick={() => setSelectedProgram(null)}>
-            Back to programs
-          </Button>
-          <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: -3 }}>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button
               variant="outlined"
               startIcon={<DownloadIcon />}
               onClick={handleExport}
-              disabled={exporting}
+              loading={exporting}
             >
-              Export Excel
+              Export to Excel
             </Button>
             <Button
               variant="outlined"
@@ -223,12 +251,12 @@ export default function AdminProgramsPage() {
               Edit details
             </Button>
             <Button
-              variant="contained"
+              variant="outlined"
               startIcon={<UploadFileIcon />}
               onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingImage}
+              loading={uploadingImage}
             >
-              Upload image
+              {programDetails.program?.imageUrl ? 'Replace cover image' : 'Upload cover image'}
             </Button>
           </Box>
         </Box>
@@ -238,66 +266,67 @@ export default function AdminProgramsPage() {
         )}
         
         {programDetails.program?.imageUrl && (
-          <Card variant="outlined" sx={{ overflow: 'hidden' }}>
+          <Card sx={{ overflow: 'hidden', maxWidth: 560 }}>
             <Box component="img"
               src={programDetails.program.imageUrl}
-              alt="Program banner"
-              sx={{ width: '100%', height: 260, objectFit: 'cover' }}
+              alt="Program cover image"
+              sx={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover' }}
             />
           </Card>
         )}
 
-        {/* Program stats using Grid2 -> Grid */}
-        <Grid container spacing={3}>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 6, md: 3 }}>
             <StatCard
               label="Total quota"
               value={programDetails.program?.quota}
-              accentColor="#4c1d95"
+              accentColor="primary.main"
               icon={FormatListNumberedIcon}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 6, md: 3 }}>
             <StatCard
               label="Accepted students"
               value={programDetails.totalAccepted}
-              accentColor="#16a34a"
+              accentColor="success.main"
               icon={PeopleAltIcon}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 6, md: 3 }}>
             <StatCard
               label="Slots remaining"
               value={Math.max(0, programDetails.program?.quota - programDetails.totalAccepted)}
-              accentColor="#d97706"
+              accentColor="warning.main"
               icon={EventAvailableIcon}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 6, md: 3 }}>
             <StatCard
               label="Duration type"
               value={programDetails.program?.durationType === 'LongTerm' ? 'Long term' : 'Short term'}
-              accentColor="#0891b2"
+              accentColor="primary.main"
               icon={CalendarMonthIcon}
             />
           </Grid>
         </Grid>
 
+        <ProgramTentativeGeofencing key={selectedProgram} programId={selectedProgram} />
+
         {/* Accepted students table */}
         <Card variant="outlined">
-          <CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}>
-            <Typography fontWeight={700} fontSize={16} mb={2} color="#0f172a">
-              Accepted Students ({programDetails.totalAccepted})
+          <CardContent>
+            <Typography variant="h3" component="h2" sx={{ fontSize: 15, mb: 2 }}>
+              Accepted students ({programDetails.totalAccepted})
             </Typography>
             {programDetails.students?.length === 0 ? (
-              <Alert severity="info">No students accepted yet.</Alert>
+              <EmptyState compact title="No students accepted yet" description="Students appear here once their application is approved." />
             ) : (
-              <TableContainer component={Paper} variant="outlined" sx={{ overflow: 'hidden' }}>
-                <Table size="small">
-                  <TableHead sx={{ background: '#f8fafc' }}>
+              <TableContainer component={Paper} variant="outlined">
+                <Table size="small" sx={{ minWidth: 1100 }}>
+                  <TableHead>
                     <TableRow>
-                      {['Name', 'Email', 'Matric No.', 'Faculty', 'Programme', 'Phone', 'Passport No.', 'Passport Expiry', 'Visa Expiry', 'Advisor'].map(h => (
-                        <TableCell key={h} sx={{ fontWeight: 600, color: '#334155', fontSize: 12, py: 1.5, whiteSpace: 'nowrap' }}>{h}</TableCell>
+                      {['Name', 'Email', 'Matric no.', 'Faculty', 'Programme of study', 'Phone', 'Passport no.', 'Passport expiry', 'Visa expiry', 'Advisor'].map(h => (
+                        <TableCell key={h} sx={{ whiteSpace: 'nowrap' }}>{h}</TableCell>
                       ))}
                       <TableCell sx={{ width: 50 }} />
                     </TableRow>
@@ -314,8 +343,8 @@ export default function AdminProgramsPage() {
         </Card>
 
         <Dialog open={isEditOpen} onClose={() => setIsEditOpen(false)} maxWidth="sm" fullWidth>
-          <DialogTitle sx={{ fontWeight: 700 }}>Edit Program Details</DialogTitle>
-          <DialogContent dividers sx={{ py: 2 }}>
+          <DialogTitle>Edit program details</DialogTitle>
+          <DialogContent>
             <TextField fullWidth size="small" label="Program name" sx={{ mb: 2, mt: 1 }}
               value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} />
             <TextField fullWidth size="small" label="Destination country" sx={{ mb: 2 }}
@@ -325,7 +354,7 @@ export default function AdminProgramsPage() {
             <TextField fullWidth size="small" label="Quota" type="number" sx={{ mb: 2 }}
               value={editForm.quota} onChange={e => setEditForm({ ...editForm, quota: parseInt(e.target.value) || 0 })} />
             <TextField fullWidth size="small" label="Application deadline" type="date" sx={{ mb: 2 }}
-              InputLabelProps={{ shrink: true }}
+              slotProps={{ inputLabel: { shrink: true } }}
               value={editForm.applicationDeadline} onChange={e => setEditForm({ ...editForm, applicationDeadline: e.target.value })} />
             <TextField fullWidth size="small" label="Duration type" select sx={{ mb: 1 }}
               value={editForm.durationType} onChange={e => setEditForm({ ...editForm, durationType: e.target.value })}>
@@ -333,10 +362,10 @@ export default function AdminProgramsPage() {
               <MenuItem value="LongTerm">Long term</MenuItem>
             </TextField>
           </DialogContent>
-          <DialogActions sx={{ p: 2.5 }}>
-            <Button onClick={() => setIsEditOpen(false)} color="inherit">Cancel</Button>
-            <Button variant="contained" color="primary" onClick={() => updateMutation.mutate(editForm)} disabled={updateMutation.isPending}>
-              Save Changes
+          <DialogActions>
+            <Button variant="outlined" color="inherit" onClick={() => setIsEditOpen(false)}>Cancel</Button>
+            <Button variant="contained" onClick={() => updateMutation.mutate(editForm)} loading={updateMutation.isPending}>
+              Save changes
             </Button>
           </DialogActions>
         </Dialog>
@@ -345,14 +374,14 @@ export default function AdminProgramsPage() {
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <PageHeader title="Manage programs" subtitle="Create and manage mobility programme listings" />
-      
+    <>
+      <PageHeader title="Programs" subtitle="Create programs and manage the students accepted to each one." />
+
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, md: 4 }}>
-          <Card variant="outlined">
-            <CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}>
-              <Typography fontWeight={700} fontSize={16} mb={2.5} color="#0f172a">Create new program</Typography>
+          <Card component="section" aria-labelledby="create-program-heading">
+            <CardContent>
+              <Typography id="create-program-heading" variant="h3" component="h2" sx={{ fontSize: 15, mb: 2 }}>New program</Typography>
               <TextField fullWidth size="small" label="Program name" sx={{ mb: 2 }}
                 value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
               <TextField fullWidth size="small" label="Destination country" sx={{ mb: 2 }}
@@ -362,58 +391,56 @@ export default function AdminProgramsPage() {
               <TextField fullWidth size="small" label="Quota" type="number" sx={{ mb: 2 }}
                 value={form.quota} onChange={e => setForm({ ...form, quota: e.target.value })} />
               <TextField fullWidth size="small" label="Application deadline" type="date" sx={{ mb: 2 }}
-                InputLabelProps={{ shrink: true }}
+                slotProps={{ inputLabel: { shrink: true } }}
                 value={form.applicationDeadline} onChange={e => setForm({ ...form, applicationDeadline: e.target.value })} />
               <TextField fullWidth size="small" label="Duration type" select sx={{ mb: 3 }}
                 value={form.durationType} onChange={e => setForm({ ...form, durationType: e.target.value })}>
                 <MenuItem value="ShortTerm">Short term</MenuItem>
                 <MenuItem value="LongTerm">Long term</MenuItem>
               </TextField>
-              <Button fullWidth variant="contained" color="primary"
+              <Button fullWidth variant="contained"
                 startIcon={<AddIcon />}
                 onClick={() => createMutation.mutate(form)}
-                disabled={createMutation.isPending}>
+                loading={createMutation.isPending}>
                 Create program
               </Button>
             </CardContent>
           </Card>
         </Grid>
         <Grid size={{ xs: 12, md: 8 }}>
-          <Typography fontWeight={700} fontSize={16} mb={2} color="#0f172a">Active Programs ({programs.length})</Typography>
-          <Stack spacing={2}>
+          <Typography variant="h3" component="h2" sx={{ fontSize: 15, mb: 2 }}>Published programs ({programs.length})</Typography>
+          {programs.length === 0 && (
+            <EmptyState compact title="No programs yet" description="Programs you create appear here and on the student Programs page." />
+          )}
+          <Stack spacing={1.5}>
             {programs.map(p => (
-              <Card key={p.id} variant="outlined" sx={{ cursor: 'pointer', '&:hover': { borderColor: 'primary.main', bgcolor: '#f8fafc' } }}
-                onClick={() => setSelectedProgram(p.id)}>
-                <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2.5, '&:last-child': { pb: 2.5 } }}>
-                  <Box>
-                    <Typography fontWeight={600} fontSize={15} color="#0f172a">{p.name}</Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                      {p.hostUniversity} - {p.destinationCountry}
-                    </Typography>
-                    <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mt: 1 }}>
-                      Quota: {p.quota} • Deadline: {new Date(p.applicationDeadline).toLocaleDateString()}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                    <Chip
-                      label={p.durationType === 'LongTerm' ? 'Long term' : 'Short term'}
-                      size="small"
-                      sx={{
-                        bgcolor: p.durationType === 'LongTerm' ? '#ede9fe' : '#dcfce7',
-                        color: p.durationType === 'LongTerm' ? '#6d28d9' : '#15803d',
-                        fontWeight: 600,
-                      }}
-                    />
-                    <Button size="small" variant="outlined" onClick={(e) => { e.stopPropagation(); setSelectedProgram(p.id) }}>
-                      Details
-                    </Button>
-                  </Box>
-                </CardContent>
+              <Card key={p.id} sx={{ '&:hover': { borderColor: tokens.lineStrong } }}>
+                <CardActionArea onClick={() => setSelectedProgram(p.id)} aria-label={`Open ${p.name}`}>
+                  <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography sx={{ fontWeight: 600, fontSize: 15 }}>{p.name}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                        {p.hostUniversity}, {p.destinationCountry}
+                      </Typography>
+                      <Typography variant="caption" component="p" sx={{ mt: 0.75 }}>
+                        {p.quota} places. Applications close {formatDate(p.applicationDeadline)}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                      <Chip
+                        label={p.durationType === 'LongTerm' ? 'Long term' : 'Short term'}
+                        size="small"
+                        variant="outlined"
+                      />
+                      <ChevronRightIcon aria-hidden sx={{ color: tokens.inkSubtle }} />
+                    </Box>
+                  </CardContent>
+                </CardActionArea>
               </Card>
             ))}
           </Stack>
         </Grid>
       </Grid>
-    </Box>
+    </>
   )
 }

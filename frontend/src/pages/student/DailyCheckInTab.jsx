@@ -1,18 +1,69 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, CircularProgress, List, ListItem, ListItemText, Paper, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Chip,
+  List,
+  ListItem,
+  ListItemText,
+  Paper,
+  Skeleton,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
 import postApprovalApi from '../../api/postApprovalApi';
 
-export default function DailyCheckInTab({ applicationId }) {
+const AUTO_CHECKIN_COOLDOWN_MS = 15 * 60 * 1000;
+const AUTO_CHECKIN_MOVEMENT_METERS = 250;
+const EARTH_RADIUS_METERS = 6_371_000;
+
+function localDateTime(value = new Date()) {
+  const now = value;
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+  return { date, time };
+}
+
+function distanceMeters(lat1, lon1, lat2, lon2) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const deltaLatitude = radians(lat2 - lat1);
+  const deltaLongitude = radians(lon2 - lon1);
+  const value = Math.sin(deltaLatitude / 2) ** 2
+    + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(deltaLongitude / 2) ** 2;
+  return EARTH_RADIUS_METERS * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
+function findActiveSlot(slots, now) {
+  const { date, time } = localDateTime(now);
+  const currentTime = time.slice(0, 5);
+  return slots.find((slot) => (
+    slot.isConfirmed
+    && slot.slotDate === date
+    && slot.startTime.slice(0, 5) <= currentTime
+    && currentTime <= slot.endTime.slice(0, 5)
+  )) || null;
+}
+
+export default function DailyCheckInTab({ applicationId, programId }) {
   const queryClient = useQueryClient();
   const [currentLocation, setCurrentLocation] = useState('');
   const [statusNote, setStatusNote] = useState('');
-  const [coordinates, setCoordinates] = useState({ latitude: null, longitude: null });
+  const [coordinates, setCoordinates] = useState(null);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [watchEnabled, setWatchEnabled] = useState(false);
+  const autoSubmissionInFlightRef = useRef(false);
+  // True once reverse geocoding has named the location, so the position
+  // watcher keeps updating coordinates without replacing the name.
+  const locationNamedRef = useRef(false);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
 
   const {
     data: checkIns = [],
@@ -21,113 +72,260 @@ export default function DailyCheckInTab({ applicationId }) {
   } = useQuery({
     queryKey: ['application-checkins', applicationId],
     queryFn: () => postApprovalApi.getApplicationCheckIns(applicationId),
-    enabled: !!applicationId,
+    enabled: Boolean(applicationId),
   });
+
+  const { data: tentativeSlots = [] } = useQuery({
+    queryKey: ['tentative-slots', programId],
+    queryFn: () => postApprovalApi.getTentativeSlots(programId),
+    enabled: Boolean(programId),
+  });
+
+  const activeSlot = useMemo(
+    () => findActiveSlot(tentativeSlots, currentTime),
+    [currentTime, tentativeSlots],
+  );
+  const distanceFromVenue = activeSlot
+    && coordinates
+    && Number.isFinite(Number(activeSlot.latitude))
+    && Number.isFinite(Number(activeSlot.longitude))
+    ? distanceMeters(
+      coordinates.latitude,
+      coordinates.longitude,
+      Number(activeSlot.latitude),
+      Number(activeSlot.longitude),
+    )
+    : null;
+  const isOutOfBounds = distanceFromVenue !== null
+    && distanceFromVenue > activeSlot.radiusMeters;
 
   const checkInMutation = useMutation({
     mutationFn: (data) => postApprovalApi.submitCheckIn(applicationId, data),
-    onSuccess: () => {
+    onSuccess: (_, submittedData) => {
       queryClient.invalidateQueries({ queryKey: ['application-checkins', applicationId] });
-      setCurrentLocation('');
-      setStatusNote('');
-      setCoordinates({ latitude: null, longitude: null });
       setSubmitError('');
-      setSuccessMessage('Daily check-in submitted.');
+      setSuccessMessage(submittedData.triggerType === 'OUT_OF_BOUNDS_AUTO'
+        ? 'Automatic out-of-bounds check-in submitted.'
+        : 'Daily check-in submitted.');
+      if (submittedData.triggerType === 'MANUAL')
+        setStatusNote('');
     },
     onError: (error) => {
       setSubmitError(error.response?.data?.message || error.response?.data || 'Could not submit check-in.');
     },
+    onSettled: () => {
+      autoSubmissionInFlightRef.current = false;
+    },
   });
+  const { mutate: submitCheckIn, isPending } = checkInMutation;
 
-  const handleGetLocation = async () => {
-    setIsGettingLocation(true);
-    setLocationError('');
-    setCurrentLocation('');
-    setCoordinates({ latitude: null, longitude: null });
+  const makeCheckIn = useCallback((triggerType) => {
+    if (!coordinates)
+      return null;
 
-    if (!navigator.geolocation) {
-      setLocationError('Location access is required to check in, but is not available in this browser.');
-      setIsGettingLocation(false);
+    const now = localDateTime();
+    return {
+      currentLocation: currentLocation.trim()
+        || `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      statusNote: statusNote.trim(),
+      triggerType,
+      localDate: now.date,
+      localTime: now.time,
+    };
+  }, [coordinates, currentLocation, statusNote]);
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => setCurrentTime(new Date()), 30_000);
+    return () => window.clearInterval(timerId);
+  }, []);
+
+  useEffect(() => {
+    if (!watchEnabled || !navigator.geolocation)
+      return undefined;
+
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords: position }) => {
+        setCoordinates({ latitude: position.latitude, longitude: position.longitude });
+        if (!locationNamedRef.current)
+          setCurrentLocation(`${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}`);
+        setLocationError('');
+      },
+      (error) => {
+        setLocationError(error.code === 1
+          ? 'Location permission was denied. Allow browser location access to use live geofencing.'
+          : 'Could not read live location. Check device location settings.');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [watchEnabled]);
+
+  useEffect(() => {
+    if (!activeSlot
+      || !coordinates
+      || distanceFromVenue === null
+      || !isOutOfBounds
+      || isPending
+      || autoSubmissionInFlightRef.current) {
       return;
     }
 
+    const storageKey = `mobility-geofence-auto-checkin-${applicationId}`;
+    let previousSubmission;
     try {
-      const { coords } = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(
-          resolve,
-          reject,
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-        );
-      });
-      const { latitude, longitude } = coords;
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`,
-        { headers: { Accept: 'application/json' } },
-      );
-
-      if (!response.ok) {
-        throw new Error('Reverse geocoding request failed.');
-      }
-
-      const location = await response.json();
-      const address = location.address || {};
-      const locality = address.city
-        || address.town
-        || address.village
-        || address.municipality
-        || address.county
-        || address.state;
-      const locationName = [locality, address.country].filter(Boolean).join(', ')
-        || location.display_name;
-
-      if (!locationName) {
-        throw new Error('Reverse geocoding returned no address.');
-      }
-
-      setCurrentLocation(locationName);
-      setCoordinates({ latitude, longitude });
-    } catch (error) {
-      setLocationError(
-        error?.code === 1
-          ? 'Location permission was denied. Allow browser location access to check in.'
-          : 'Could not detect your location. Location access is required to check in; try again.',
-      );
-    } finally {
-      setIsGettingLocation(false);
+      const savedValue = window.localStorage.getItem(storageKey);
+      previousSubmission = savedValue ? JSON.parse(savedValue) : null;
+    } catch {
+      window.setTimeout(() => {
+        setSubmitError('Automatic check-in is paused because browser storage is unavailable or invalid.');
+      }, 0);
+      return;
     }
+
+    const now = Date.now();
+    if (previousSubmission) {
+      const elapsed = now - previousSubmission.timestamp;
+      const moved = distanceMeters(
+        Number(previousSubmission.latitude),
+        Number(previousSubmission.longitude),
+        coordinates.latitude,
+        coordinates.longitude,
+      );
+      if (elapsed < AUTO_CHECKIN_COOLDOWN_MS || moved < AUTO_CHECKIN_MOVEMENT_METERS)
+        return;
+    }
+
+    const payload = makeCheckIn('OUT_OF_BOUNDS_AUTO');
+    if (!payload)
+      return;
+
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({
+        timestamp: now,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+      }));
+    } catch {
+      window.setTimeout(() => {
+        setSubmitError('Automatic check-in is paused because browser storage is unavailable.');
+      }, 0);
+      return;
+    }
+
+    autoSubmissionInFlightRef.current = true;
+    submitCheckIn(payload);
+  }, [
+    activeSlot,
+    applicationId,
+    coordinates,
+    distanceFromVenue,
+    isOutOfBounds,
+    isPending,
+    makeCheckIn,
+    submitCheckIn,
+  ]);
+
+  const handleGetLocation = () => {
+    setLocationError('');
+    setSubmitError('');
+    setSuccessMessage('');
+    if (!navigator.geolocation) {
+      setLocationError('Location access is required to check in, but is not available in this browser.');
+      return;
+    }
+
+    setIsGettingLocation(true);
+    locationNamedRef.current = false;
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords: position }) => {
+        setCoordinates({ latitude: position.latitude, longitude: position.longitude });
+        setCurrentLocation(`${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}`);
+        setWatchEnabled(true);
+        try {
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${position.latitude}&lon=${position.longitude}`,
+            { headers: { Accept: 'application/json' } },
+          );
+          if (!response.ok)
+            throw new Error('Reverse geocoding request failed.');
+
+          const location = await response.json();
+          const address = location.address || {};
+          const locality = address.city
+            || address.town
+            || address.village
+            || address.municipality
+            || address.county
+            || address.state;
+          const locationName = [locality, address.country].filter(Boolean).join(', ')
+            || location.display_name;
+          if (locationName) {
+            locationNamedRef.current = true;
+            setCurrentLocation(locationName);
+          }
+        } catch {
+          setLocationError('Could not resolve your location name. Coordinates are available for check-in.');
+        } finally {
+          setIsGettingLocation(false);
+        }
+      },
+      (error) => {
+        setLocationError(error.code === 1
+          ? 'Location permission was denied. Allow browser location access to check in.'
+          : 'Could not detect your location. Check device location settings and try again.');
+        setIsGettingLocation(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
+    );
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
     setSuccessMessage('');
     setSubmitError('');
-    if (coordinates.latitude === null || coordinates.longitude === null) {
+    if (!coordinates) {
       setLocationError('Location access is required to check in. Select “Get My Location” first.');
       return;
     }
 
-    checkInMutation.mutate({
-      currentLocation: currentLocation.trim(),
-      latitude: coordinates.latitude,
-      longitude: coordinates.longitude,
-      statusNote: statusNote.trim(),
-    });
+    const payload = makeCheckIn('MANUAL');
+    if (payload)
+      submitCheckIn(payload);
   };
 
   const chronologicalCheckIns = [...checkIns].sort(
     (left, right) => new Date(right.timestamp) - new Date(left.timestamp),
   );
+  const locationStatus = distanceFromVenue === null
+    ? 'No confirmed active geofence'
+    : `${isOutOfBounds ? 'Out of Bounds' : 'In Bounds'} · ${Math.round(distanceFromVenue)} m from venue`;
 
   return (
     <Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Paper component="form" variant="outlined" onSubmit={handleSubmit} sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant="h6" fontWeight={700}>Daily Check-In</Typography>
+        <Typography variant="h6" component="h2">Daily Check-In</Typography>
         {locationError && <Alert severity="warning">{locationError}</Alert>}
         {submitError && <Alert severity="error">{submitError}</Alert>}
         {successMessage && <Alert severity="success">{successMessage}</Alert>}
 
+        {activeSlot ? (
+          <Alert severity="info">
+            Active itinerary: {activeSlot.activityTitle} at {activeSlot.venueName}. Allowed radius: {activeSlot.radiusMeters} m.
+          </Alert>
+        ) : (
+          <Alert severity="info">No confirmed tentative slot is active at the current local date and time.</Alert>
+        )}
+
+        {distanceFromVenue !== null && (
+          <Alert severity={isOutOfBounds ? 'warning' : 'success'}>
+            {locationStatus}
+          </Alert>
+        )}
+
         <TextField
-          required
           label="Current Location"
           value={currentLocation}
           slotProps={{ htmlInput: { readOnly: true } }}
@@ -141,7 +339,7 @@ export default function DailyCheckInTab({ applicationId }) {
           minRows={2}
           fullWidth
         />
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
           <Button
             type="button"
             variant="outlined"
@@ -153,7 +351,7 @@ export default function DailyCheckInTab({ applicationId }) {
           >
             {isGettingLocation ? 'Getting Location...' : 'Get My Location'}
           </Button>
-          {coordinates.latitude !== null && (
+          {coordinates && (
             <Typography variant="body2" color="text.secondary">
               Coordinates: {coordinates.latitude.toFixed(5)}, {coordinates.longitude.toFixed(5)}
             </Typography>
@@ -162,22 +360,17 @@ export default function DailyCheckInTab({ applicationId }) {
           <Button
             type="submit"
             variant="contained"
-            disabled={
-              checkInMutation.isPending
-              || !currentLocation.trim()
-              || coordinates.latitude === null
-              || coordinates.longitude === null
-            }
+            disabled={isPending || !coordinates}
           >
-            {checkInMutation.isPending ? 'Submitting...' : 'Submit Check-In'}
+            {isPending ? 'Submitting...' : 'Submit Check-In'}
           </Button>
         </Stack>
       </Paper>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
-        <Typography variant="h6" fontWeight={700} sx={{ px: 1, pt: 1 }}>Check-In History</Typography>
+        <Typography variant="h6" component="h2" sx={{ px: 1, pt: 1 }}>Check-In History</Typography>
         {isLoading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>
+          <Box sx={{ p: 1 }} aria-hidden><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></Box>
         ) : isError ? (
           <Alert severity="error" sx={{ mt: 2 }}>Could not load check-in history.</Alert>
         ) : chronologicalCheckIns.length === 0 ? (
@@ -187,18 +380,31 @@ export default function DailyCheckInTab({ applicationId }) {
             {chronologicalCheckIns.map((checkIn) => (
               <ListItem key={checkIn.id} divider alignItems="flex-start">
                 <ListItemText
-                  primary={checkIn.currentLocation}
-                  secondary={
+                  primary={(
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+                      <Typography variant="body1">{checkIn.expectedVenueName || checkIn.currentLocation}</Typography>
+                      {checkIn.matchedSlotId && (
+                        <Chip
+                          size="small"
+                          color={checkIn.isOutOfBounds ? 'error' : 'success'}
+                          label={checkIn.isOutOfBounds ? 'Out of Bounds' : 'In Bounds'}
+                        />
+                      )}
+                    </Stack>
+                  )}
+                  secondary={(
                     <>
                       <Typography component="span" variant="body2" color="text.secondary">
-                        {checkIn.statusNote || 'No notes'}
+                        {checkIn.distanceFromVenueMeters == null
+                          ? checkIn.statusNote || 'No notes'
+                          : `${Math.round(checkIn.distanceFromVenueMeters)} m from venue · ${checkIn.statusNote || 'No notes'}`}
                       </Typography>
                       <br />
                       <Typography component="span" variant="caption" color="text.secondary">
-                        {new Date(checkIn.timestamp).toLocaleString()}
+                        {new Date(checkIn.timestamp).toLocaleString()} · {checkIn.triggerType || 'MANUAL'}
                       </Typography>
                     </>
-                  }
+                  )}
                 />
               </ListItem>
             ))}

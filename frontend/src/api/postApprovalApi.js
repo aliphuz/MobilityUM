@@ -82,6 +82,28 @@ export const postApprovalApi = {
     return res.data;
   },
 
+  getTentativeSlots: async (programId) => {
+    const res = await api.get(`/programs/${programId}/tentative`);
+    return res.data;
+  },
+
+  parseTentativeSchedule: async (programId, { file, rawText }) => {
+    if (file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post(`/programs/${programId}/tentative/parse`, formData);
+      return res.data;
+    }
+
+    const res = await api.post(`/programs/${programId}/tentative/parse`, { rawText });
+    return res.data;
+  },
+
+  saveTentativeSlots: async (programId, slots) => {
+    const res = await api.put(`/programs/${programId}/tentative`, { slots });
+    return res.data;
+  },
+
   // 10. Upload Post-Mobility Group Report (Cohort Leader Only)
   uploadGroupReport: async (programId, file) => {
     const formData = new FormData();

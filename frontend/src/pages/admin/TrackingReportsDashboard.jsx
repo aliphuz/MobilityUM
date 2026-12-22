@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Box, Button, CircularProgress, Grid, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Grid, MenuItem, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import api from '../../api/axios';
 import postApprovalApi from '../../api/postApprovalApi';
 import PageHeader from '../../components/PageHeader';
+import GeofenceMap from '../../components/GeofenceMap';
+import EmptyState from '../../components/EmptyState';
 
 export default function TrackingReportsDashboard() {
   const [selectedProgramId, setSelectedProgramId] = useState('');
+  const [checkInFilter, setCheckInFilter] = useState('all');
 
   const { data: programs = [], isLoading: loadingPrograms, isError: programsError } = useQuery({
     queryKey: ['admin-programs'],
@@ -24,7 +27,7 @@ export default function TrackingReportsDashboard() {
   }, [selectedProgramId, programs]);
 
   const {
-    data: checkIns = [],
+    data: checkInResponse = { checkIns: [], geofenceZones: [] },
     isLoading: loadingCheckIns,
     isError: checkInsError,
     refetch: refetchCheckIns,
@@ -44,35 +47,59 @@ export default function TrackingReportsDashboard() {
     queryFn: () => postApprovalApi.getGroupReport(programId),
     enabled: !!programId,
   });
+  const allCheckIns = checkInResponse.checkIns || [];
+  const geofenceZones = checkInResponse.geofenceZones || [];
+  const visibleCheckIns = allCheckIns.filter((checkIn) => {
+    if (checkInFilter === 'out')
+      return checkIn.isOutOfBounds;
+    if (checkInFilter === 'in')
+      return checkIn.matchedSlotId && !checkIn.isOutOfBounds;
+    return true;
+  });
 
   const columns = [
-    { field: 'studentName', headerName: 'Student Name', flex: 1, minWidth: 170 },
+    { field: 'studentName', headerName: 'Student', flex: 1, minWidth: 170 },
     {
       field: 'timestamp',
-      headerName: 'Timestamp',
+      headerName: 'Time',
       type: 'dateTime',
       flex: 1,
       minWidth: 190,
       valueGetter: (value) => (value ? new Date(value) : null),
     },
     { field: 'currentLocation', headerName: 'Location', flex: 1, minWidth: 180 },
+    { field: 'expectedVenueName', headerName: 'Expected venue', flex: 1, minWidth: 180, valueGetter: (value) => value || '—' },
+    {
+      field: 'isOutOfBounds',
+      headerName: 'Geofence',
+      width: 145,
+      renderCell: (params) => params.row.matchedSlotId
+        ? <Chip size="small" variant="outlined" color={params.value ? 'error' : 'success'} label={params.value ? 'Outside zone' : 'Inside zone'} />
+        : <Chip size="small" variant="outlined" label="No scheduled activity" />,
+    },
+    {
+      field: 'distanceFromVenueMeters',
+      headerName: 'Distance (m)',
+      width: 125,
+      valueGetter: (value) => value == null ? '—' : Math.round(value),
+    },
     { field: 'statusNote', headerName: 'Notes', flex: 1.2, minWidth: 200, valueGetter: (value) => value || '—' },
   ];
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <PageHeader title="Tracking & Reports" subtitle="Review student check-ins and final cohort reports." />
+      <PageHeader title="Tracking & reports" subtitle="Student check-ins against each program’s schedule, and the cohort’s final report." />
 
-      {programsError && <Alert severity="error">Could not load mobility programs.</Alert>}
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+      {programsError && <Alert severity="error">Programs didn’t load. Refresh the page to try again.</Alert>}
+      <Box sx={{ mt: -3 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
           <TextField
             select
-            label="Select Mobility Program"
+            label="Program"
             value={programId}
             onChange={(event) => setSelectedProgramId(event.target.value)}
             disabled={loadingPrograms || programs.length === 0}
-            sx={{ minWidth: 320 }}
+            sx={{ width: { xs: '100%', sm: 420 } }}
           >
             {programs.map((program) => (
               <MenuItem key={program.id} value={program.id}>
@@ -82,39 +109,51 @@ export default function TrackingReportsDashboard() {
           </TextField>
           <Button
             variant="outlined"
+            color="inherit"
             startIcon={<RefreshIcon />}
-            disabled={!programId || loadingCheckIns}
-            onClick={() => refetchCheckIns()}
+            disabled={!programId || loadingCheckIns || loadingReport}
+            onClick={() => { refetchCheckIns(); refetchReport(); }}
           >
-            Refresh Check-Ins
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            disabled={!programId || loadingReport}
-            onClick={() => refetchReport()}
-          >
-            Refresh Report
+            Refresh
           </Button>
         </Stack>
-      </Paper>
+      </Box>
 
       {!loadingPrograms && programs.length === 0 && (
-        <Alert severity="info">No mobility programs are available.</Alert>
+        <EmptyState title="No programs yet" description="Check-ins appear here once a program has students and a published schedule." />
       )}
 
       {programId && (
-        <Grid container spacing={3}>
+        <Grid container spacing={2.5}>
+          <Grid size={{ xs: 12 }}>
+            <Paper variant="outlined" sx={{ p: 2.5 }}>
+              <Typography variant="h3" component="h2" sx={{ fontSize: 15, mb: 1.5 }}>Check-in map</Typography>
+              <GeofenceMap zones={geofenceZones} checkIns={visibleCheckIns} />
+            </Paper>
+          </Grid>
           <Grid size={{ xs: 12 }}>
             <Paper variant="outlined" sx={{ height: 560, overflow: 'hidden' }}>
-              <Box sx={{ p: 2 }}>
-                <Typography variant="h6" fontWeight={700}>Recent Student Check-Ins</Typography>
-              </Box>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, p: 2.5, pb: 2 }}>
+                <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Check-ins</Typography>
+                <Box sx={{ flexGrow: 1 }} />
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={checkInFilter}
+                  onChange={(_, value) => value && setCheckInFilter(value)}
+                  aria-label="Filter check-ins"
+                  sx={{ '& .MuiToggleButton-root': { textTransform: 'none', px: 1.5, py: 0.5 } }}
+                >
+                  <ToggleButton value="all">All</ToggleButton>
+                  <ToggleButton value="out">Outside zone</ToggleButton>
+                  <ToggleButton value="in">Inside zone</ToggleButton>
+                </ToggleButtonGroup>
+              </Stack>
               {checkInsError ? (
-                <Alert severity="error" sx={{ mx: 2 }}>Could not load check-ins for this program.</Alert>
+                <Alert severity="error" sx={{ mx: 2.5 }}>Check-ins didn’t load. Use Refresh to try again.</Alert>
               ) : (
                 <DataGrid
-                  rows={checkIns}
+                  rows={visibleCheckIns}
                   columns={columns}
                   getRowId={(row) => row.id}
                   loading={loadingCheckIns}
@@ -124,43 +163,40 @@ export default function TrackingReportsDashboard() {
                     sorting: { sortModel: [{ field: 'timestamp', sort: 'desc' }] },
                     pagination: { paginationModel: { pageSize: 10 } },
                   }}
-                  sx={{
-                    border: 'none',
-                    '& .MuiDataGrid-columnHeaders': { bgcolor: '#f8fafc', fontWeight: 700 },
-                  }}
+                  sx={{ border: 'none', borderTop: 1, borderColor: 'divider', borderRadius: 0 }}
                 />
               )}
             </Paper>
           </Grid>
 
           <Grid size={{ xs: 12 }}>
-            <Paper variant="outlined" sx={{ p: 3 }}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
+            <Paper variant="outlined" sx={{ p: 2.5 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
                 <Box>
-                  <Typography variant="h6" fontWeight={700}>Final Group Experience Report</Typography>
+                  <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Final group report</Typography>
                   {report?.hasReport && (
                     <Typography variant="body2" color="text.secondary">
-                      Uploaded by {report.uploadedByStudentName || 'Cohort Leader'}
-                      {report.submittedAt && ` on ${new Date(report.submittedAt).toLocaleString()}`}
+                      Uploaded by {report.uploadedByStudentName || 'the cohort leader'}
+                      {report.submittedAt && ` on ${new Date(report.submittedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`}
                     </Typography>
                   )}
                 </Box>
                 {loadingReport ? (
-                  <CircularProgress size={24} />
+                  <Skeleton width={160} height={36} />
                 ) : reportError ? (
-                  <Alert severity="error">Could not load the group report.</Alert>
+                  <Alert severity="error">The report didn’t load. Use Refresh to try again.</Alert>
                 ) : report?.reportPdfBlobUrl ? (
                   <Button
-                    variant="contained"
+                    variant="outlined"
                     startIcon={<VisibilityIcon />}
                     href={report.reportPdfBlobUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    View Group Report PDF
+                    Open report PDF
                   </Button>
                 ) : (
-                  <Typography color="text.secondary">No group report has been uploaded.</Typography>
+                  <Typography variant="body2" color="text.secondary">The cohort leader hasn’t uploaded a report yet.</Typography>
                 )}
               </Stack>
             </Paper>
