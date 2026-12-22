@@ -73,6 +73,10 @@ local.settings.json
 # Generated files
 *.db
 *.sqlite
+graphify-out/
 
 # Ignore Visual Studio Code workspace settings
 .vscode/
+# Playwright test output
+frontend/test-results/
+frontend/playwright-report/
