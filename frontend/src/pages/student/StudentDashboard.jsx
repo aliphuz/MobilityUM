@@ -6,46 +6,168 @@ import Layout from '../../components/Layout'
 import api from '../../api/axios'
 import {
   Box, Typography, Card, CardContent, CardActions,
-  Button, Chip, Grid, Alert, Paper, TextField, MenuItem,
-  CircularProgress, CardMedia, Stepper, Step, StepLabel, Stack
+  Button, Grid, Alert, AlertTitle, TextField, MenuItem,
+  Stepper, Step, StepLabel, Skeleton, Stack,
 } from '@mui/material'
-import LocationOnIcon from '@mui/icons-material/LocationOn'
-import PeopleIcon from '@mui/icons-material/People'
-import CalendarMonthIcon from '@mui/icons-material/CalendarMonth'
-import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn'
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined'
+import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import StudentProfile from './StudentProfile'
 import PageHeader from '../../components/PageHeader'
+import EmptyState from '../../components/EmptyState'
+import StatusBadge from '../../components/StatusBadge'
+import { useNotify } from '../../components/SnackbarProvider'
+import { tokens } from '../../theme'
 
 export default function StudentDashboard() {
   return (
     <Layout>
-      <Box>
-        <Routes>
-          <Route index element={<ProgramsPage />} />
-          <Route path="programs" element={<ProgramsPage />} />
-          <Route path="applications" element={<ApplicationsPage />} />
-          <Route path="applications/:applicationId/post-approval" element={<PostApprovalHub />} />
-          <Route path="profile" element={<StudentProfile />} />
-        </Routes>
-      </Box>
+      <Routes>
+        <Route index element={<ProgramsPage />} />
+        <Route path="programs" element={<ProgramsPage />} />
+        <Route path="applications" element={<ApplicationsPage />} />
+        <Route path="applications/:applicationId/post-approval" element={<PostApprovalHub />} />
+        <Route path="profile" element={<StudentProfile />} />
+      </Routes>
     </Layout>
   )
 }
 
-function StatusChip({ status }) {
-  const config = {
-    Approved: { label: 'Approved', color: 'success' },
-    Rejected: { label: 'Rejected', color: 'error' },
-    Pending_TDHEP: { label: 'Pending TDHEP', color: 'warning' },
-    Pending_AcademicAdvisor: { label: 'Pending Advisor', color: 'info' },
-    Draft: { label: 'Draft', color: 'default' },
-  }
-  const s = config[status] || config.Draft
-  return <Chip label={s.label} color={s.color} size="small" sx={{ fontWeight: 600 }} />
+const formatDate = (value) =>
+  value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+
+const formatDateTime = (value) =>
+  value
+    ? new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : '—'
+
+const durationLabel = (type) => (type === 'LongTerm' ? 'Long term' : 'Short term')
+
+// On phones, an Alert's action button moves under the message instead of squeezing it.
+const stackedActionSx = {
+  flexWrap: { xs: 'wrap', sm: 'nowrap' },
+  '& .MuiAlert-message': { flex: { xs: '1 1 0', sm: 'initial' } },
+  '& .MuiAlert-action': {
+    ml: { xs: 0, sm: 'auto' },
+    pl: { xs: 4.5, sm: 2 },
+    pt: { xs: 0, sm: 0.5 },
+    width: { xs: '100%', sm: 'auto' },
+  },
+}
+
+const apiErrorText = (e, fallback) => {
+  const data = e?.response?.data
+  if (typeof data === 'string' && data) return data
+  if (data?.message) return data.message
+  return fallback
+}
+
+/* ----------------------------------------------------------------------------
+ * Programs
+ * ------------------------------------------------------------------------- */
+
+function ProgramCover({ src, alt }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <Box sx={{ aspectRatio: '16 / 9', bgcolor: tokens.canvas, borderBottom: `1px solid ${tokens.line}`, overflow: 'hidden' }}>
+      {src && !failed ? (
+        <Box
+          component="img"
+          src={src}
+          alt={alt}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        <Box sx={{ height: '100%', display: 'grid', placeItems: 'center', color: tokens.inkSubtle }}>
+          <SchoolOutlinedIcon aria-hidden sx={{ fontSize: 40 }} />
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+function ProgramCard({ program: p, onApply, applying, disabled }) {
+  return (
+    <Card component="article" sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <ProgramCover src={p.imageUrl} alt="" />
+      <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1.5, pb: 2 }}>
+        <Box>
+          <Typography variant="h3" component="h2" sx={{ fontSize: 16, lineHeight: 1.35 }}>
+            {p.name}
+          </Typography>
+          <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.25 }}>
+            {p.hostUniversity}
+          </Typography>
+        </Box>
+
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: tokens.inkMuted, fontSize: 14 }}>
+          <LocationOnOutlinedIcon aria-hidden sx={{ fontSize: 17 }} />
+          <span>{p.destinationCountry}</span>
+          <Box component="span" aria-hidden sx={{ mx: 0.75, color: tokens.lineStrong }}>|</Box>
+          <span>{durationLabel(p.durationType)}</span>
+        </Box>
+
+        <Box
+          component="dl"
+          sx={{
+            m: 0,
+            mt: 'auto',
+            pt: 1.5,
+            borderTop: `1px solid ${tokens.line}`,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 1,
+            '& dt': { fontSize: 12.5, color: tokens.inkMuted },
+            '& dd': { m: 0, fontSize: 14, fontWeight: 500, color: tokens.ink },
+          }}
+        >
+          <div>
+            <dt>Applications close</dt>
+            <dd>{formatDate(p.applicationDeadline)}</dd>
+          </div>
+          <div>
+            <dt>Places</dt>
+            <dd>{p.quota}</dd>
+          </div>
+        </Box>
+      </CardContent>
+      <CardActions>
+        <Button
+          fullWidth
+          variant="contained"
+          onClick={() => onApply(p.id)}
+          loading={applying}
+          disabled={disabled}
+          aria-label={`Apply to ${p.name}`}
+        >
+          Apply
+        </Button>
+      </CardActions>
+    </Card>
+  )
+}
+
+function ProgramCardSkeleton() {
+  return (
+    <Card sx={{ height: '100%' }} aria-hidden>
+      <Skeleton variant="rectangular" sx={{ aspectRatio: '16 / 9', height: 'auto' }} />
+      <CardContent>
+        <Skeleton width="80%" height={24} />
+        <Skeleton width="55%" />
+        <Skeleton width="40%" sx={{ mt: 1 }} />
+        <Skeleton variant="rounded" height={36} sx={{ mt: 3 }} />
+      </CardContent>
+    </Card>
+  )
 }
 
 function ProgramsPage() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const notify = useNotify()
   const [searchTerm, setSearchTerm] = useState('')
   const [durationTypeFilter, setDurationTypeFilter] = useState('All')
   const [destinationFilter, setDestinationFilter] = useState('All')
@@ -64,9 +186,9 @@ function ProgramsPage() {
     mutationFn: (programId) => api.post('/applications', { programId }),
     onSuccess: () => {
       queryClient.invalidateQueries(['myapplications'])
-      alert('Application submitted successfully!')
+      notify('Application submitted. Track it under My applications.')
     },
-    onError: (e) => alert(e.response?.data?.message || e.response?.data || 'Already applied or error occurred.'),
+    onError: (e) => notify(apiErrorText(e, 'You have already applied, or the application could not be sent.'), 'error'),
   })
 
   const destinations = ['All', ...new Set(programs.map(p => p.destinationCountry))]
@@ -80,6 +202,13 @@ function ProgramsPage() {
     return matchesSearch && matchesType && matchesDest
   })
 
+  const hasFilters = searchTerm !== '' || durationTypeFilter !== 'All' || destinationFilter !== 'All'
+  const clearFilters = () => {
+    setSearchTerm('')
+    setDurationTypeFilter('All')
+    setDestinationFilter('All')
+  }
+
   const hasPassport = profile?.passportUploaded;
   const hasVisa = profile?.visaUploaded;
   const hasMissingOrExpiredDocs = (!hasPassport && !hasVisa) ||
@@ -88,153 +217,100 @@ function ProgramsPage() {
 
   return (
     <>
-      <PageHeader title="Available Programs" subtitle="Browse and apply to international mobility programmes" />
-      
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5 }}>
-        {hasMissingOrExpiredDocs && (
-          <Alert severity="error" sx={{ fontWeight: 500, borderRadius: 2 }}>
-            You have missing or expired documents. At least one valid document (Passport or Visa) is required to apply. Documents must be valid for at least 6 months beyond the program deadline. Please update them in your Profile tab before applying.
-          </Alert>
-        )}
+      <PageHeader title="Programs" subtitle="International mobility programs open for applications." />
 
-        {/* Search & Filter Row */}
-        <Paper variant="outlined" sx={{ p: 2.5, bgcolor: '#f8fafc' }}>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, md: 5 }}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Search programs"
-                placeholder="Search by name, university, or country..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                sx={{ bgcolor: '#fff' }}
+      {hasMissingOrExpiredDocs && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2.5, ...stackedActionSx }}
+          action={
+            <Button color="inherit" size="small" onClick={() => navigate('/student/profile')} sx={{ whiteSpace: 'nowrap' }}>
+              Update profile
+            </Button>
+          }
+        >
+          <AlertTitle>Add a valid passport or visa before you apply</AlertTitle>
+          At least one must stay valid for 6 months after the program deadline.
+        </Alert>
+      )}
+
+      <Box
+        role="search"
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '2fr 1fr 1fr' },
+          gap: 1.5,
+          mb: 1.5,
+          '& > :first-of-type': { gridColumn: { sm: '1 / -1', md: 'auto' } },
+        }}
+      >
+        <TextField
+          fullWidth
+          label="Search"
+          placeholder="Program, university or country"
+          value={searchTerm}
+          onChange={e => setSearchTerm(e.target.value)}
+        />
+        <TextField
+          fullWidth
+          select
+          label="Duration"
+          value={durationTypeFilter}
+          onChange={e => setDurationTypeFilter(e.target.value)}
+        >
+          <MenuItem value="All">All durations</MenuItem>
+          <MenuItem value="ShortTerm">Short term</MenuItem>
+          <MenuItem value="LongTerm">Long term</MenuItem>
+        </TextField>
+        <TextField
+          fullWidth
+          select
+          label="Destination"
+          value={destinationFilter}
+          onChange={e => setDestinationFilter(e.target.value)}
+        >
+          {destinations.map(d => (
+            <MenuItem key={d} value={d}>{d === 'All' ? 'All destinations' : d}</MenuItem>
+          ))}
+        </TextField>
+      </Box>
+
+      <Typography variant="body2" aria-live="polite" sx={{ color: tokens.inkMuted, mb: 2 }}>
+        {isLoading ? 'Loading programs…' : `${filteredPrograms.length} of ${programs.length} programs`}
+      </Typography>
+
+      {!isLoading && filteredPrograms.length === 0 && (
+        <EmptyState
+          icon={SearchOffOutlinedIcon}
+          title={programs.length === 0 ? 'No programs are open right now' : 'No programs match these filters'}
+          description={programs.length === 0 ? 'New programs appear here as soon as TDHEP publishes them.' : 'Try a different search or clear the filters.'}
+          action={hasFilters && <Button variant="outlined" onClick={clearFilters}>Clear filters</Button>}
+        />
+      )}
+
+      <Grid container spacing={2.5}>
+        {isLoading
+          ? [0, 1, 2].map(i => (
+            <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={i}><ProgramCardSkeleton /></Grid>
+          ))
+          : filteredPrograms.map(p => (
+            <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={p.id}>
+              <ProgramCard
+                program={p}
+                onApply={(id) => applyMutation.mutate(id)}
+                applying={applyMutation.isPending && applyMutation.variables === p.id}
+                disabled={applyMutation.isPending}
               />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3.5 }}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Duration Type"
-                value={durationTypeFilter}
-                onChange={e => setDurationTypeFilter(e.target.value)}
-                sx={{ bgcolor: '#fff' }}
-              >
-                <MenuItem value="All">All Durations</MenuItem>
-                <MenuItem value="ShortTerm">Short Term</MenuItem>
-                <MenuItem value="LongTerm">Long Term</MenuItem>
-              </TextField>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3.5 }}>
-              <TextField
-                fullWidth
-                select
-                size="small"
-                label="Destination Country"
-                value={destinationFilter}
-                onChange={e => setDestinationFilter(e.target.value)}
-                sx={{ bgcolor: '#fff' }}
-              >
-                {destinations.map(d => (
-                  <MenuItem key={d} value={d}>{d}</MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-          </Grid>
-        </Paper>
-
-        {isLoading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress />
-          </Box>
-        )}
-        
-        {!isLoading && filteredPrograms.length === 0 && (
-          <Alert severity="info" sx={{ borderRadius: 2 }}>No programs match your filters.</Alert>
-        )}
-
-        <Grid container spacing={3}>
-          {filteredPrograms.map(p => (
-            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={p.id}>
-              <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-                <Chip
-                  label={p.durationType === 'LongTerm' ? 'Long Term' : 'Short Term'}
-                  size="small"
-                  sx={{
-                    position: 'absolute',
-                    top: 12,
-                    right: 12,
-                    zIndex: 1,
-                    bgcolor: p.durationType === 'LongTerm' ? '#4c1d95' : '#16a34a',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: 10.5,
-                    boxShadow: 2
-                  }}
-                />
-                <CardMedia
-                  component="img"
-                  height="300"
-                  image={p.imageUrl || 'https://via.placeholder.com/640x300?text=Program+image+not+available'}
-                  alt={p.name}
-                  sx={{ objectFit: 'cover' }}
-                />
-                <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  <Box>
-                    <Typography variant="h6" fontWeight={800} sx={{ fontSize: 16, lineHeight: 1.3, color: '#0f172a' }}>
-                      {p.name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" fontWeight={500} mt={0.5}>
-                      {p.hostUniversity}
-                    </Typography>
-                  </Box>
-
-                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: '#64748b' }}>
-                    <LocationOnIcon sx={{ fontSize: 16 }} />
-                    <Typography variant="body2" fontWeight={500}>
-                      {p.destinationCountry}
-                    </Typography>
-                  </Stack>
-
-                  <Box sx={{ mt: 'auto', pt: 1 }}>
-                    <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
-                      <Chip
-                        icon={<PeopleIcon sx={{ fontSize: 14 }} />}
-                        label={`Quota: ${p.quota}`}
-                        size="small"
-                        variant="outlined"
-                        sx={{ fontSize: 11, fontWeight: 600 }}
-                      />
-                      <Chip
-                        icon={<CalendarMonthIcon sx={{ fontSize: 14 }} />}
-                        label={`Deadline: ${new Date(p.applicationDeadline).toLocaleDateString()}`}
-                        size="small"
-                        variant="outlined"
-                        sx={{ fontSize: 11, fontWeight: 600 }}
-                      />
-                    </Stack>
-                  </Box>
-              </CardContent>
-                <CardActions sx={{ px: 2, pb: 2, pt: 0 }}>
-                  <Button
-                    fullWidth
-                    variant="contained"
-                    onClick={() => applyMutation.mutate(p.id)}
-                    disabled={applyMutation.isPending}
-                    sx={{ py: 1, fontWeight: 700 }}
-                  >
-                    Apply Now
-                  </Button>
-                </CardActions>
-              </Card>
-            </Grid>
           ))}
-        </Grid>
-      </Box>
+      </Grid>
     </>
   )
 }
+
+/* ----------------------------------------------------------------------------
+ * Applications
+ * ------------------------------------------------------------------------- */
 
 function ApplicationsPage() {
   const navigate = useNavigate()
@@ -246,7 +322,7 @@ function ApplicationsPage() {
   const getStepperConfig = (app) => {
     const isLongTerm = app.durationType === 'LongTerm';
     if (isLongTerm) {
-      const steps = ['Submitted', 'Advisor Review', 'TDHEP Review', app.status === 'Rejected' ? 'Rejected' : 'Approved'];
+      const steps = ['Submitted', 'Advisor review', 'TDHEP review', app.status === 'Rejected' ? 'Rejected' : 'Approved'];
       let activeStep = 0;
       if (app.status === 'Pending_AcademicAdvisor') activeStep = 1;
       else if (app.status === 'Pending_TDHEP') activeStep = 2;
@@ -254,7 +330,7 @@ function ApplicationsPage() {
       else if (app.status === 'Rejected') activeStep = 3;
       return { steps, activeStep };
     } else {
-      const steps = ['Submitted', 'TDHEP Review', app.status === 'Rejected' ? 'Rejected' : 'Approved'];
+      const steps = ['Submitted', 'TDHEP review', app.status === 'Rejected' ? 'Rejected' : 'Approved'];
       let activeStep = 0;
       if (app.status === 'Pending_TDHEP') activeStep = 1;
       else if (app.status === 'Approved') activeStep = 3;
@@ -263,119 +339,129 @@ function ApplicationsPage() {
     }
   }
 
+  const subtitle = isLoading
+    ? 'Loading your applications…'
+    : `${applications.length} application${applications.length !== 1 ? 's' : ''} submitted`
+
   return (
     <>
-      <PageHeader
-        title="My Applications"
-        subtitle={`${applications.length} application${applications.length !== 1 ? 's' : ''} submitted`}
-      />
-      <Box sx={{ maxWidth: 760 }}>
-        {isLoading && <CircularProgress />}
+      <PageHeader title="My applications" subtitle={subtitle} />
+      <Stack spacing={2.5} sx={{ maxWidth: 820 }}>
+        {isLoading && [0, 1].map(i => (
+          <Card key={i} aria-hidden>
+            <CardContent>
+              <Skeleton width="50%" height={24} />
+              <Skeleton width="30%" />
+              <Skeleton variant="rounded" height={56} sx={{ mt: 2 }} />
+            </CardContent>
+          </Card>
+        ))}
+
         {!isLoading && applications.length === 0 && (
-          <Alert severity="info" sx={{ borderRadius: 2 }}>No applications yet. Browse programs to get started.</Alert>
+          <EmptyState
+            icon={AssignmentOutlinedIcon}
+            title="You haven’t applied to a program yet"
+            description="Pick a program to apply to. Its approval steps will show here."
+            action={<Button variant="contained" onClick={() => navigate('/student/programs')}>Browse programs</Button>}
+          />
         )}
 
         {applications.map(app => {
           const { steps, activeStep } = getStepperConfig(app);
           const isRejected = app.status === 'Rejected';
           return (
-            <Card key={app.id} sx={{ mb: 3 }}>
-              <CardContent sx={{ p: 3 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2.5 }}>
-                  <Box>
-                    <Typography fontWeight={700} fontSize={16} color="#0f172a">{app.programName}</Typography>
-                    <Typography variant="body2" color="text.secondary" fontWeight={500} mt={0.3} mb={0.5}>
-                      {app.destinationCountry} • {app.durationType === 'LongTerm' ? 'Long term' : 'Short term'}
+            <Card component="article" key={app.id}>
+              <CardContent sx={{ p: { xs: 2, sm: 3 }, '&:last-child': { pb: { xs: 2, sm: 3 } } }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: 2.5 }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="h3" component="h2" sx={{ fontSize: 16 }}>{app.programName}</Typography>
+                    <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.25 }}>
+                      {app.destinationCountry}, {durationLabel(app.durationType).toLowerCase()}
                     </Typography>
-                    <Typography variant="caption" color="text.disabled">
-                      Submitted {new Date(app.submittedAt).toLocaleDateString()}
+                    <Typography variant="caption" component="p">
+                      Submitted {formatDate(app.submittedAt)}
                     </Typography>
                   </Box>
-                  <StatusChip status={app.status} />
+                  <StatusBadge status={app.status} />
                 </Box>
 
-                <Box sx={{ p: 2.5, mb: 3, borderRadius: 2, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                  <Stepper activeStep={activeStep} alternativeLabel>
-                    {steps.map((label, idx) => {
-                      const isOutcomeStep = idx === steps.length - 1;
-                      return (
-                        <Step key={label}>
-                          <StepLabel 
-                            error={isOutcomeStep && isRejected}
-                          >
-                            {label}
-                          </StepLabel>
-                        </Step>
-                      );
-                    })}
+                <Box sx={{ overflowX: 'auto', py: 1 }}>
+                  <Stepper
+                    activeStep={activeStep}
+                    alternativeLabel
+                    sx={{
+                      minWidth: steps.length * 72,
+                      '& .MuiStepLabel-label': { fontSize: { xs: 12.5, sm: 13.5 }, mt: { xs: 1 } },
+                      '& .MuiStepConnector-root': { left: 'calc(-50% + 16px)', right: 'calc(50% + 16px)' },
+                    }}
+                  >
+                    {steps.map((label, idx) => (
+                      <Step key={label}>
+                        <StepLabel error={idx === steps.length - 1 && isRejected}>{label}</StepLabel>
+                      </Step>
+                    ))}
                   </Stepper>
                 </Box>
 
-                <Typography variant="body2" fontWeight={700} mb={1.5} color="#0f172a">Approval History Logs</Typography>
+                <Typography variant="h4" component="h3" sx={{ fontSize: 14, mt: 3, mb: 1.25 }}>
+                  Approval history
+                </Typography>
                 {app.approvalLogs?.length > 0 ? (
-                  <Box sx={{ display: 'grid', gap: 1.5 }}>
+                  <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1.5 }}>
                     {app.approvalLogs.map((log, i) => (
                       <Box
+                        component="li"
                         key={i}
                         sx={{
-                          borderLeft: '3px solid',
-                          borderColor: log.toStatus === 'Rejected' ? '#dc2626' : '#2563eb',
-                          pl: 2, py: 1.2, background: '#f8fafc', borderRadius: 1.5,
+                          borderLeft: '2px solid',
+                          borderColor: log.toStatus === 'Rejected' ? 'error.main' : tokens.lineStrong,
+                          pl: 1.75,
                         }}
                       >
-                        <Typography variant="body2" fontWeight={700} color="#0f172a">
-                          {log.actorName} updated status to {log.toStatus.replace(/_/g, ' ')}
+                        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                          {log.actorName} moved this to {log.toStatus.replace(/_/g, ' ')}
                         </Typography>
-                        {log.remark && <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', mt: 0.5 }}>"{log.remark}"</Typography>}
-                        <Typography variant="caption" color="text.disabled" display="block" sx={{ mt: 0.5 }}>
-                          {new Date(log.timestamp).toLocaleString()}
+                        {log.remark && (
+                          <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.25 }}>
+                            “{log.remark}”
+                          </Typography>
+                        )}
+                        <Typography variant="caption" component="p" sx={{ mt: 0.25 }}>
+                          {formatDateTime(log.timestamp)}
                         </Typography>
                       </Box>
                     ))}
                   </Box>
                 ) : (
-                  <Alert severity="info" sx={{ borderRadius: 2 }}>No approval history available yet.</Alert>
+                  <Typography variant="body2" sx={{ color: tokens.inkMuted }}>
+                    No decisions yet. Each review will be listed here.
+                  </Typography>
                 )}
+
                 {app.status === 'Approved' && (
-                  <Box
-                    sx={{
-                      mt: 3,
-                      p: 2,
-                      bgcolor: '#f0fdf4',
-                      border: '1px solid #bbf7d0',
-                      borderRadius: 2,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 2,
-                    }}
+                  <Alert
+                    severity="success"
+                    sx={{ mt: 3, ...stackedActionSx }}
+                    action={
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={() => navigate(`/student/applications/${app.id}/post-approval`)}
+                        sx={{ whiteSpace: 'nowrap' }}
+                      >
+                        Open post-approval hub
+                      </Button>
+                    }
                   >
-                    <Box>
-                      <Typography variant="subtitle2" fontWeight={700} color="#166534">
-                        🎉 Application Officially Approved!
-                      </Typography>
-                      <Typography variant="body2" color="#15803d" fontSize={12.5}>
-                        Access your Pre-Departure Student Checklist and submit your Consolidated Honorarium Claim.
-                      </Typography>
-                    </Box>
-                    <Button
-                      variant="contained"
-                      color="success"
-                      size="small"
-                      startIcon={<AssignmentTurnedInIcon />}
-                      onClick={() => navigate(`/student/applications/${app.id}/post-approval`)}
-                      sx={{ fontWeight: 700, textTransform: 'none', py: 0.8 }}
-                    >
-                      Open Post-Approval Hub
-                    </Button>
-                  </Box>
+                    <AlertTitle>Your application is approved</AlertTitle>
+                    Complete the pre-departure checklist and submit your honorarium claim.
+                  </Alert>
                 )}
               </CardContent>
             </Card>
           );
         })}
-      </Box>
+      </Stack>
     </>
   )
 }

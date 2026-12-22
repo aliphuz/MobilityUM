@@ -1,24 +1,29 @@
-import { NavLink, useNavigate, Outlet, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useNavigate, Outlet, useLocation, Link as RouterLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { ThemeProvider, createTheme } from '@mui/material/styles'
 import {
-  Box, Drawer, List, ListItem, ListItemButton, ListItemText, ListItemIcon,
-  Avatar, Typography, Button, Divider, AppBar, Toolbar, Breadcrumbs, Link as MuiLink, Chip
+  Box, Drawer, List, ListItemButton, ListItemText, ListItemIcon,
+  Avatar, Typography, Button, AppBar, Toolbar, Breadcrumbs, Link as MuiLink,
+  IconButton, useMediaQuery,
 } from '@mui/material'
-import BarChartIcon from '@mui/icons-material/BarChart'
-import AssignmentIcon from '@mui/icons-material/Assignment'
-import SchoolIcon from '@mui/icons-material/School'
-import PersonIcon from '@mui/icons-material/Person'
-import DashboardIcon from '@mui/icons-material/Dashboard'
+import { useTheme, alpha } from '@mui/material/styles'
+import BarChartIcon from '@mui/icons-material/BarChartOutlined'
+import AssignmentIcon from '@mui/icons-material/AssignmentOutlined'
+import SchoolIcon from '@mui/icons-material/SchoolOutlined'
+import PersonIcon from '@mui/icons-material/PersonOutlined'
+import DashboardIcon from '@mui/icons-material/SpaceDashboardOutlined'
 import NavigateNextIcon from '@mui/icons-material/NavigateNext'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
-import LocationOnIcon from '@mui/icons-material/LocationOn'
+import LocationOnIcon from '@mui/icons-material/LocationOnOutlined'
+import MenuIcon from '@mui/icons-material/Menu'
+import LogoutIcon from '@mui/icons-material/Logout'
+import { tokens, roleColors, roleLabels } from '../theme'
 
 const navItems = {
   Student: [
     { to: '/student/programs', label: 'Programs', icon: <SchoolIcon /> },
-    { to: '/student/applications', label: 'My Applications', icon: <AssignmentIcon /> },
-    { to: '/student/profile', label: 'My Profile', icon: <PersonIcon /> },
+    { to: '/student/applications', label: 'My applications', icon: <AssignmentIcon /> },
+    { to: '/student/profile', label: 'My profile', icon: <PersonIcon /> },
   ],
   AcademicAdvisor: [
     { to: '/advisor', label: 'Dashboard', icon: <DashboardIcon /> },
@@ -27,268 +32,304 @@ const navItems = {
     { to: '/admin/analytics', label: 'Analytics', icon: <BarChartIcon /> },
     { to: '/admin/applications', label: 'Applications', icon: <AssignmentIcon /> },
     { to: '/admin/programs', label: 'Programs', icon: <SchoolIcon /> },
-    { to: '/admin/post-approval', label: 'Post-Approval', icon: <TaskAltIcon /> },
-    { to: '/admin/tracking-reports', label: 'Tracking & Reports', icon: <LocationOnIcon /> },
+    { to: '/admin/post-approval', label: 'Post-approval', icon: <TaskAltIcon /> },
+    { to: '/admin/tracking-reports', label: 'Tracking & reports', icon: <LocationOnIcon /> },
   ],
   MobilityUniversity: [
     { to: '/mobility', label: 'Dashboard', icon: <DashboardIcon /> },
   ],
 }
 
-const roleColors = {
-  Student: '#1e40af', // Blue
-  AcademicAdvisor: '#065f46', // Dark Green
-  TdhepAdmin: '#4c1d95', // Purple
-  MobilityUniversity: '#7c2d12', // Dark Brown/Rust
+const crumbLabels = {
+  student: 'Student',
+  programs: 'Programs',
+  applications: 'Applications',
+  profile: 'Profile',
+  advisor: 'Advisor',
+  admin: 'Admin',
+  analytics: 'Analytics',
+  'post-approval': 'Post-approval',
+  'tracking-reports': 'Tracking & reports',
+  mobility: 'Partner',
 }
 
-function getRoleTheme(role) {
-  const primaryColor = roleColors[role] || '#1e40af'
-  return createTheme({
-    palette: {
-      primary: { main: primaryColor },
-      secondary: { main: '#475569' },
-      success: { main: '#16a34a' },
-      warning: { main: '#d97706' },
-      error: { main: '#dc2626' },
-      background: { default: '#f8fafc', paper: '#ffffff' },
-    },
-    typography: {
-      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    },
-    shape: { borderRadius: 10 },
-    components: {
-      MuiButton: {
-        styleOverrides: {
-          root: { textTransform: 'none', fontWeight: 600, borderRadius: 8 },
-        },
-      },
-      MuiCard: {
-        styleOverrides: {
-          root: { boxShadow: 'none', border: '1px solid #e2e8f0', borderRadius: 10 },
-        },
-      },
-      MuiPaper: {
-        styleOverrides: {
-          root: { boxShadow: 'none' },
-          outlined: { border: '1px solid #e2e8f0', borderRadius: 10 },
-        },
-      },
-    },
-  })
-}
+const crumbLabel = (segment) =>
+  crumbLabels[segment] || segment.charAt(0).toUpperCase() + segment.slice(1)
 
-const DRAWER_WIDTH = 250
+function SidebarContent({ user, items, onNavigate, onLogout }) {
+  const displayName = user?.name || user?.fullName || 'User'
+  const initials = displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'U'
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Box sx={{ px: 2.5, pt: 2.5, pb: 2 }}>
+        <Typography component="div" sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.02em', color: tokens.ink }}>
+          MobilityUM
+        </Typography>
+        <Typography component="div" sx={{ fontSize: 12.5, color: tokens.inkMuted, mt: 0.25 }}>
+          FSKTM student mobility
+        </Typography>
+      </Box>
+
+      <Box component="nav" aria-label="Main" sx={{ flex: 1, overflowY: 'auto' }}>
+        <List disablePadding sx={{ px: 1.5, py: 1 }}>
+          {items.map(item => (
+            <ListItemButton
+              key={item.to}
+              component={NavLink}
+              to={item.to}
+              onClick={onNavigate}
+              sx={{
+                position: 'relative',
+                mb: 0.25,
+                py: 0.875,
+                px: 1.5,
+                borderRadius: `${tokens.radius.control}px`,
+                color: tokens.inkMuted,
+                '& .MuiListItemIcon-root': { color: 'inherit', minWidth: 34 },
+                '& .MuiSvgIcon-root': { fontSize: 20 },
+                '&:hover': { bgcolor: tokens.canvas, color: tokens.ink },
+                '&.active': {
+                  color: 'var(--role-accent)',
+                  bgcolor: 'var(--role-accent-soft)',
+                  '& .MuiListItemText-primary': { fontWeight: 600 },
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute',
+                    left: -12,
+                    top: 8,
+                    bottom: 8,
+                    width: 3,
+                    borderRadius: '0 3px 3px 0',
+                    bgcolor: 'var(--role-accent)',
+                  },
+                },
+              }}
+            >
+              <ListItemIcon>{item.icon}</ListItemIcon>
+              <ListItemText
+                primary={item.label}
+                slotProps={{ primary: { sx: { fontSize: 14, fontWeight: 500 } } }}
+              />
+            </ListItemButton>
+          ))}
+        </List>
+      </Box>
+
+      <Box sx={{ borderTop: `1px solid ${tokens.line}`, p: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 1.5, minWidth: 0 }}>
+          <Avatar
+            sx={{ width: 36, height: 36, fontSize: 13, fontWeight: 600, bgcolor: tokens.canvas, color: tokens.ink, border: `1px solid ${tokens.line}` }}
+          >
+            {initials}
+          </Avatar>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: tokens.ink }} noWrap title={displayName}>
+              {displayName}
+            </Typography>
+            <Typography sx={{ fontSize: 12, color: tokens.inkMuted }} noWrap title={user?.email}>
+              {user?.email}
+            </Typography>
+            <Box
+              component="span"
+              sx={{
+                display: 'inline-block',
+                mt: 0.75,
+                px: 0.75,
+                py: 0.125,
+                fontSize: 11.5,
+                fontWeight: 500,
+                lineHeight: 1.6,
+                borderRadius: '4px',
+                color: 'var(--role-accent)',
+                bgcolor: 'var(--role-accent-soft)',
+              }}
+            >
+              {roleLabels[user?.role] || 'User'}
+            </Box>
+          </Box>
+        </Box>
+        <Button
+          fullWidth
+          size="small"
+          color="inherit"
+          startIcon={<LogoutIcon sx={{ fontSize: 18 }} />}
+          onClick={onLogout}
+          sx={{ color: tokens.inkMuted, justifyContent: 'flex-start', px: 1, '&:hover': { color: tokens.ink, bgcolor: tokens.canvas } }}
+        >
+          Sign out
+        </Button>
+      </Box>
+    </Box>
+  )
+}
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const items = navItems[user?.role] || []
-  const sidebarBg = roleColors[user?.role] || '#1e293b'
+  const theme = useTheme()
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
+  const [mobileOpen, setMobileOpen] = useState(false)
 
-  const displayName = user?.name || user?.fullName || 'User'
-  const initials = displayName
-    ? displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
-    : 'U'
+  const items = navItems[user?.role] || []
+  const accent = roleColors[user?.role] || tokens.primary
+  const homePath = items[0]?.to || '/'
+  // The first segment is the role area (/student, /admin…), which "Home" already covers.
+  const segments = location.pathname.split('/').filter(Boolean)
+  const pathnames = segments.slice(1)
+  const crumbBase = segments[0] ? `/${segments[0]}` : ''
 
   const handleLogout = () => {
     logout()
     navigate('/login')
   }
 
-  const roleTheme = getRoleTheme(user?.role)
-  const pathnames = location.pathname.split('/').filter(x => x)
+  const sidebar = (
+    <SidebarContent
+      user={user}
+      items={items}
+      onNavigate={() => setMobileOpen(false)}
+      onLogout={handleLogout}
+    />
+  )
 
-  const titleMap = {
-    student: 'Student Portal',
-    programs: 'Programs Listing',
-    applications: 'Applications',
-    profile: 'Supervised Student Profile',
-    advisor: 'Advisor Dashboard',
-    admin: 'Admin Console',
-    analytics: 'Analytics Overview',
-    'post-approval': 'Cohort Post-Approval',
-    'tracking-reports': 'Tracking & Reports',
-    mobility: 'Partner Dashboard',
+  // Set on the drawer paper too: the mobile drawer renders in a portal outside this tree.
+  const accentVars = {
+    '--role-accent': accent,
+    '--role-accent-soft': alpha(accent, 0.08),
   }
 
-  const getBreadcrumbLabel = (segment) => {
-    return titleMap[segment] || segment.charAt(0).toUpperCase() + segment.slice(1)
+  const paperSx = {
+    ...accentVars,
+    width: tokens.sidebarWidth,
+    boxSizing: 'border-box',
+    bgcolor: tokens.surface,
+    borderRight: `1px solid ${tokens.line}`,
   }
-
-  const pageTitle = user?.role === 'TdhepAdmin' ? 'TDHEP Admin Console'
-                  : user?.role === 'AcademicAdvisor' ? 'Academic Advisor Workspace'
-                  : user?.role === 'MobilityUniversity' ? 'Mobility Partner Portal'
-                  : 'Student Mobility Workspace'
 
   return (
-    <ThemeProvider theme={roleTheme}>
-      <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f8fafc' }}>
+    <Box
+      sx={{
+        display: 'flex',
+        minHeight: '100vh',
+        bgcolor: 'background.default',
+        ...accentVars,
+      }}
+    >
+      <MuiLink
+        href="#main-content"
+        sx={{
+          position: 'absolute',
+          left: 8,
+          top: -48,
+          zIndex: theme.zIndex.tooltip,
+          px: 1.5,
+          py: 1,
+          bgcolor: tokens.surface,
+          border: `1px solid ${tokens.line}`,
+          borderRadius: 1,
+          '&:focus': { top: 8 },
+        }}
+      >
+        Skip to content
+      </MuiLink>
 
-        {/* Sidebar */}
-        <Drawer
-          variant="permanent"
-          sx={{
-            width: DRAWER_WIDTH,
-            flexShrink: 0,
-            '& .MuiDrawer-paper': {
-              width: DRAWER_WIDTH,
-              background: sidebarBg,
-              border: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: 'none',
-            },
-          }}
+      <Box component="aside" sx={{ width: { md: tokens.sidebarWidth }, flexShrink: { md: 0 } }}>
+        {isDesktop ? (
+          <Drawer variant="permanent" open slotProps={{ paper: { sx: paperSx } }}>
+            {sidebar}
+          </Drawer>
+        ) : (
+          <Drawer
+            variant="temporary"
+            open={mobileOpen}
+            onClose={() => setMobileOpen(false)}
+            ModalProps={{ keepMounted: true }}
+            slotProps={{ paper: { sx: { ...paperSx, borderRight: 'none' } } }}
+          >
+            {sidebar}
+          </Drawer>
+        )}
+      </Box>
+
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <AppBar
+          position="sticky"
+          color="inherit"
+          elevation={0}
+          sx={{ bgcolor: tokens.surface, borderBottom: `1px solid ${tokens.line}` }}
         >
-          {/* Logo */}
-          <Box sx={{ px: 3, py: 3.5, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-            <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: 18, letterSpacing: '-0.5px' }}>
-              MobilityUM
-            </Typography>
-            <Typography sx={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: 500, mt: 0.5 }}>
-              FSKTM Mobility Portal
-            </Typography>
-          </Box>
-
-          {/* Nav items */}
-          <List sx={{ flex: 1, pt: 2, px: 1.5 }}>
-            {items.map(item => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                style={{ textDecoration: 'none' }}
+          <Toolbar sx={{ minHeight: { xs: 56 }, px: { xs: 1, sm: 2, md: 4 }, gap: 1 }}>
+            {!isDesktop && (
+              <IconButton
+                edge="start"
+                aria-label="Open navigation"
+                aria-expanded={mobileOpen}
+                onClick={() => setMobileOpen(true)}
+                sx={{ color: tokens.ink }}
               >
-                {({ isActive }) => (
-                  <ListItem disablePadding sx={{ mb: 0.5 }}>
-                    <ListItemButton
-                      sx={{
-                        borderRadius: '8px',
-                        backgroundColor: isActive ? 'rgba(255,255,255,0.12)' : 'transparent',
-                        px: 2,
-                        py: 1.2,
-                        '&:hover': { backgroundColor: 'rgba(255,255,255,0.06)' },
-                      }}
-                    >
-                      <ListItemIcon
-                        sx={{
-                          color: '#ffffff',
-                          minWidth: 36,
-                        }}
-                      >
-                        {item.icon}
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={item.label}
-                        sx={{
-                          '& .MuiTypography-root': {
-                            color: '#ffffff',
-                            fontWeight: isActive ? 700 : 500,
-                            fontSize: 13.5,
-                          },
-                        }}
-                      />
-                    </ListItemButton>
-                  </ListItem>
-                )}
-              </NavLink>
-            ))}
-          </List>
-
-          {/* User footer */}
-          <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)' }} />
-          <Box sx={{ px: 2, py: 2.5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-              <Avatar sx={{ width: 40, height: 40, bgcolor: 'rgba(255,255,255,0.2)', fontSize: 14, fontWeight: 700 }}>
-                {initials}
-              </Avatar>
-              <Box sx={{ overflow: 'hidden' }}>
-                <Typography sx={{ color: '#ffffff', fontSize: 13, fontWeight: 700 }} noWrap>
-                  {displayName}
-                </Typography>
-                <Typography sx={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, mb: 0.5 }} noWrap>
-                  {user?.email}
-                </Typography>
-                <Chip
-                  label={
-                    user?.role === 'TdhepAdmin' ? 'TDHEP Admin' :
-                    user?.role === 'AcademicAdvisor' ? 'Academic Advisor' :
-                    user?.role === 'MobilityUniversity' ? 'Partner Uni' :
-                    'Student'
-                  }
-                  size="small"
-                  sx={{
-                    height: 18,
-                    fontSize: 9,
-                    fontWeight: 700,
-                    bgcolor: 'rgba(255,255,255,0.2)',
-                    color: '#fff',
-                    '& .MuiChip-label': { px: 1 }
-                  }}
-                />
-              </Box>
-            </Box>
-            <Button
-              fullWidth
-              onClick={handleLogout}
-              variant="outlined"
+                <MenuIcon />
+              </IconButton>
+            )}
+            {!isDesktop && (
+              <Typography sx={{ fontWeight: 700, fontSize: 16, letterSpacing: '-0.02em', mr: 1 }}>
+                MobilityUM
+              </Typography>
+            )}
+            <Breadcrumbs
+              aria-label="Breadcrumb"
+              separator={<NavigateNextIcon sx={{ fontSize: 16, color: tokens.inkSubtle }} />}
               sx={{
-                color: '#ffffff',
-                borderColor: 'rgba(255,255,255,0.3)',
-                fontSize: 12.5,
-                fontWeight: 600,
-                textTransform: 'none',
-                borderRadius: '8px',
-                py: 0.8,
-                '&:hover': {
-                  borderColor: '#ffffff',
-                  backgroundColor: 'rgba(255,255,255,0.06)',
-                },
+                fontSize: 13,
+                minWidth: 0,
+                display: { xs: 'none', sm: 'flex' },
+                '& .MuiBreadcrumbs-ol': { flexWrap: 'nowrap' },
               }}
             >
-              Sign out
-            </Button>
-          </Box>
-        </Drawer>
-
-        {/* Main content */}
-        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, bgcolor: '#f8fafc' }}>
-          {/* Top AppBar */}
-          <AppBar position="static" color="inherit" elevation={0} sx={{ borderBottom: '1px solid #e2e8f0', bgcolor: '#fff' }}>
-            <Toolbar sx={{ px: 3, py: 1.5, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minHeight: '64px' }}>
-              <Breadcrumbs separator={<NavigateNextIcon sx={{ fontSize: 14, color: '#94a3b8' }} />} aria-label="breadcrumb" sx={{ mb: 0.5 }}>
-                <MuiLink underline="hover" color="#64748b" onClick={() => navigate('/')} sx={{ cursor: 'pointer', fontSize: 11.5, fontWeight: 500 }}>
+              {pathnames.length === 0 ? (
+                <Typography aria-current="page" sx={{ fontSize: 13, fontWeight: 500, color: tokens.ink }}>
+                  Home
+                </Typography>
+              ) : (
+                <MuiLink component={RouterLink} to={homePath} underline="hover" color={tokens.inkMuted}>
                   Home
                 </MuiLink>
-                {pathnames.map((value, index) => {
-                  const last = index === pathnames.length - 1
-                  const to = `/${pathnames.slice(0, index + 1).join('/')}`
+              )}
+              {pathnames.map((value, index) => {
+                const last = index === pathnames.length - 1
+                const to = `${crumbBase}/${pathnames.slice(0, index + 1).join('/')}`
+                return last ? (
+                  <Typography key={to} aria-current="page" noWrap sx={{ fontSize: 13, fontWeight: 500, color: tokens.ink }}>
+                    {crumbLabel(value)}
+                  </Typography>
+                ) : (
+                  <MuiLink key={to} component={RouterLink} to={to} underline="hover" color={tokens.inkMuted} noWrap>
+                    {crumbLabel(value)}
+                  </MuiLink>
+                )
+              })}
+            </Breadcrumbs>
+          </Toolbar>
+        </AppBar>
 
-                  return last ? (
-                    <Typography key={to} color="text.primary" sx={{ fontSize: 11.5, fontWeight: 600 }}>
-                      {getBreadcrumbLabel(value)}
-                    </Typography>
-                  ) : (
-                    <MuiLink key={to} underline="hover" color="#64748b" onClick={() => navigate(to)} sx={{ cursor: 'pointer', fontSize: 11.5, fontWeight: 500 }}>
-                      {getBreadcrumbLabel(value)}
-                    </MuiLink>
-                  )
-                })}
-              </Breadcrumbs>
-              <Typography variant="h6" fontWeight={800} color="#0f172a">
-                {pageTitle}
-              </Typography>
-            </Toolbar>
-          </AppBar>
-
-          {/* Page content wrapper with consistent padding: 24px horiz, 32px vert */}
-          <Box sx={{ px: 3, py: 4, flex: 1 }}>
-            {children ?? <Outlet />}
-          </Box>
+        <Box
+          component="main"
+          id="main-content"
+          tabIndex={-1}
+          sx={{
+            flex: 1,
+            width: '100%',
+            maxWidth: 1360,
+            mx: 'auto',
+            px: { xs: 2, sm: 3, md: 4 },
+            py: { xs: 2.5, md: 3 },
+            '&:focus': { outline: 'none' },
+          }}
+        >
+          {children ?? <Outlet />}
         </Box>
-
       </Box>
-    </ThemeProvider>
+    </Box>
   )
 }

@@ -5,6 +5,8 @@ import api from '../../api/axios';
 import postApprovalApi from '../../api/postApprovalApi';
 import DailyCheckInTab from './DailyCheckInTab';
 import PostMobilityTab from './PostMobilityTab';
+import PageHeader from '../../components/PageHeader';
+import { PageSkeleton } from '../../components/Skeletons';
 import {
   Box,
   Typography,
@@ -19,7 +21,6 @@ import {
   CircularProgress,
   Paper,
   Stack,
-  IconButton,
   List,
   ListItem,
   ListItemIcon,
@@ -221,21 +222,17 @@ export default function PostApprovalHub() {
   };
 
   if (loadingApps || loadingChecklist || loadingHonorarium) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', p: 8 }}>
-        <CircularProgress />
-      </Box>
-    );
+    return <PageSkeleton blocks={2} />;
   }
 
   if (application && application.status !== 'Approved') {
     return (
-      <Box sx={{ maxWidth: 800, mx: 'auto', mt: 4 }}>
-        <Alert severity="warning" sx={{ borderRadius: 2 }}>
+      <Box sx={{ maxWidth: 760 }}>
+        <Alert severity="warning">
           Post-approval management is only available for <strong>Approved</strong> applications. Current status: <strong>{application.status}</strong>.
         </Alert>
         <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/student/applications')} sx={{ mt: 2 }}>
-          Back to Applications
+          Back to my applications
         </Button>
       </Box>
     );
@@ -243,69 +240,63 @@ export default function PostApprovalHub() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      {/* Top Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <IconButton onClick={() => navigate('/student/applications')} sx={{ bgcolor: '#fff', border: '1px solid #e2e8f0' }}>
-            <ArrowBackIcon />
-          </IconButton>
-          <Box>
-            <Typography variant="h5" fontWeight={800} color="#0f172a">
-              Post-Approval Hub
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {application?.programName} • {application?.destinationCountry}
-            </Typography>
-          </Box>
-        </Stack>
-
-        <Chip
-          icon={<VerifiedIcon sx={{ fontSize: 16 }} />}
-          label="Application Approved"
-          color="success"
-          sx={{ fontWeight: 700, px: 1 }}
+      <Box>
+        <Button
+          size="small"
+          color="inherit"
+          startIcon={<ArrowBackIcon />}
+          onClick={() => navigate('/student/applications')}
+          sx={{ color: 'text.secondary', mb: 1, ml: -1 }}
+        >
+          My applications
+        </Button>
+        <PageHeader
+          title="Post-approval hub"
+          subtitle={`${application?.programName ?? ''}, ${application?.destinationCountry ?? ''}`}
+          actions={<Chip icon={<VerifiedIcon sx={{ fontSize: 16 }} />} label="Application approved" color="success" variant="outlined" />}
         />
       </Box>
 
       {/* Global Alerts */}
       {feedbackMsg.text && (
-        <Alert severity={feedbackMsg.type} sx={{ borderRadius: 2 }}>
+        <Alert severity={feedbackMsg.type}>
           {feedbackMsg.text}
         </Alert>
       )}
 
       {/* Navigation Tabs */}
-      <Paper variant="outlined" sx={{ borderRadius: 2, bgcolor: '#fff' }}>
+      <Paper variant="outlined" sx={{ mt: -3 }}>
         <Tabs
           value={tabIndex}
           onChange={(e, val) => setTabIndex(val)}
-          indicatorColor="primary"
-          textColor="primary"
-          sx={{ px: 2, borderBottom: '1px solid #e2e8f0' }}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          sx={{ px: { xs: 0, sm: 1 }, borderBottom: '1px solid var(--mui-palette-divider)' }}
         >
           <Tab
             icon={<AssignmentTurnedInIcon sx={{ fontSize: 18 }} />}
             iconPosition="start"
             label="Pre-Departure Checklist"
-            sx={{ fontWeight: 700, textTransform: 'none', minHeight: 56 }}
+            sx={{ minHeight: 52 }}
           />
           <Tab
             icon={<PaymentsIcon sx={{ fontSize: 18 }} />}
             iconPosition="start"
             label="Honorarium Claim"
-            sx={{ fontWeight: 700, textTransform: 'none', minHeight: 56 }}
+            sx={{ minHeight: 52 }}
           />
           <Tab
             icon={<LocationOnIcon sx={{ fontSize: 18 }} />}
             iconPosition="start"
             label="Daily Check-In"
-            sx={{ fontWeight: 700, textTransform: 'none', minHeight: 56 }}
+            sx={{ minHeight: 52 }}
           />
           <Tab
             icon={<DescriptionIcon sx={{ fontSize: 18 }} />}
             iconPosition="start"
             label="Post-Mobility"
-            sx={{ fontWeight: 700, textTransform: 'none', minHeight: 56 }}
+            sx={{ minHeight: 52 }}
           />
         </Tabs>
 
@@ -313,12 +304,12 @@ export default function PostApprovalHub() {
         {tabIndex === 0 && (
           <Box sx={{ p: 3 }}>
             {checklist?.isCompleted ? (
-              <Alert severity="success" icon={<CheckCircleIcon fontSize="inherit" />} sx={{ mb: 3, borderRadius: 2 }}>
+              <Alert severity="success" icon={<CheckCircleIcon fontSize="inherit" />} sx={{ mb: 3 }}>
                 <strong>Checklist Completed!</strong> All 5 mandatory documents have been uploaded and recorded.
                 {checklist.completedAt && ` (Cleared on ${new Date(checklist.completedAt).toLocaleDateString()})`}
               </Alert>
             ) : (
-              <Alert severity="info" icon={<InfoOutlinedIcon fontSize="inherit" />} sx={{ mb: 3, borderRadius: 2 }}>
+              <Alert severity="info" icon={<InfoOutlinedIcon fontSize="inherit" />} sx={{ mb: 3 }}>
                 Please configure your delegation role and T-shirt size, and upload all 5 required documents to receive your pre-departure clearance.
               </Alert>
             )}
@@ -326,8 +317,8 @@ export default function PostApprovalHub() {
             <Grid container spacing={3}>
               {/* Left Column: Non-file Details */}
               <Grid size={{ xs: 12, md: 4 }}>
-                <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, bgcolor: '#f8fafc' }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#0f172a" mb={0.5}>
+                <Paper variant="outlined" sx={{ p: 2.5, bgcolor: 'background.default' }}>
+                  <Typography variant="subtitle1" fontWeight={600} color="text.primary" mb={0.5}>
                     Delegation Details
                   </Typography>
                   <Typography variant="caption" color="text.secondary" display="block" mb={2}>
@@ -342,7 +333,7 @@ export default function PostApprovalHub() {
                       value={assignedRole}
                       onChange={(e) => setChecklistEdits((current) => ({ ...current, assignedRole: e.target.value }))}
                       fullWidth
-                      sx={{ bgcolor: '#fff' }}
+                      sx={{ bgcolor: 'background.paper' }}
                     >
                       {PROGRAM_ROLES.map((r) => (
                         <MenuItem key={r.value} value={r.value}>
@@ -358,7 +349,7 @@ export default function PostApprovalHub() {
                       value={tShirtSize}
                       onChange={(e) => setChecklistEdits((current) => ({ ...current, tShirtSize: e.target.value }))}
                       fullWidth
-                      sx={{ bgcolor: '#fff' }}
+                      sx={{ bgcolor: 'background.paper' }}
                     >
                       {T_SHIRT_SIZES.map((sz) => (
                         <MenuItem key={sz} value={sz}>
@@ -371,7 +362,7 @@ export default function PostApprovalHub() {
                       type="submit"
                       variant="contained"
                       disabled={updateInfoMutation.isPending}
-                      sx={{ mt: 1, py: 1, fontWeight: 700 }}
+                      sx={{ mt: 1, py: 1 }}
                     >
                       {updateInfoMutation.isPending ? 'Saving...' : 'Save Delegation Details'}
                     </Button>
@@ -381,7 +372,7 @@ export default function PostApprovalHub() {
 
               {/* Right Column: 5 File Uploads */}
               <Grid size={{ xs: 12, md: 8 }}>
-                <Typography variant="subtitle1" fontWeight={700} color="#0f172a" mb={1.5}>
+                <Typography variant="subtitle1" fontWeight={600} color="text.primary" mb={1.5}>
                   Mandatory Pre-Departure Documents (5 Required)
                 </Typography>
 
@@ -397,19 +388,19 @@ export default function PostApprovalHub() {
                         variant="outlined"
                         sx={{
                           p: 2,
-                          borderRadius: 2,
+                          borderRadius: '8px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           flexWrap: 'wrap',
                           gap: 2,
-                          bgcolor: isUploaded ? '#f0fdf4' : '#fff',
-                          borderColor: isUploaded ? '#bbf7d0' : '#e2e8f0',
+                          bgcolor: isUploaded ? 'rgba(31, 122, 77, 0.05)' : 'background.paper',
+                          borderColor: isUploaded ? 'rgba(31, 122, 77, 0.35)' : '#e2e8f0',
                         }}
                       >
                         <Box sx={{ flex: 1, minWidth: 240 }}>
-                          <Stack direction="row" spacing={1} alignItems="center" mb={0.5}>
-                            <Typography variant="subtitle2" fontWeight={700} color="#0f172a">
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
+                            <Typography variant="subtitle2" fontWeight={600} color="text.primary">
                               {doc.title}
                             </Typography>
                             {isUploaded ? (
@@ -418,7 +409,7 @@ export default function PostApprovalHub() {
                                 label="Uploaded"
                                 size="small"
                                 color="success"
-                                sx={{ height: 20, fontSize: 11, fontWeight: 700 }}
+                                variant="outlined"
                               />
                             ) : (
                               <Chip
@@ -426,7 +417,7 @@ export default function PostApprovalHub() {
                                 label="Pending"
                                 size="small"
                                 color="warning"
-                                sx={{ height: 20, fontSize: 11, fontWeight: 700 }}
+                                variant="outlined"
                               />
                             )}
                           </Stack>
@@ -435,7 +426,7 @@ export default function PostApprovalHub() {
                           </Typography>
                         </Box>
 
-                        <Stack direction="row" spacing={1} alignItems="center">
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                           {isUploaded && sasUrl && (
                             <Button
                               variant="outlined"
@@ -444,7 +435,7 @@ export default function PostApprovalHub() {
                               href={sasUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              sx={{ textTransform: 'none', fontSize: 12 }}
+                              sx={{ fontSize: 12 }}
                             >
                               Preview
                             </Button>
@@ -457,7 +448,7 @@ export default function PostApprovalHub() {
                             color={isUploaded ? 'secondary' : 'primary'}
                             startIcon={isCurrentUploading ? <CircularProgress size={14} /> : <UploadFileIcon />}
                             disabled={uploadDocMutation.isPending}
-                            sx={{ textTransform: 'none', fontSize: 12, fontWeight: 700 }}
+                            sx={{ fontSize: 12 }}
                           >
                             {isCurrentUploading ? 'Uploading...' : isUploaded ? 'Replace' : 'Upload'}
                             <input
@@ -482,8 +473,8 @@ export default function PostApprovalHub() {
           <Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 3 }}>
             {/* Status Banner */}
             {honorariumClaim?.status === 'Succeeded' && (
-              <Alert severity="success" icon={<CheckCircleIcon fontSize="inherit" />} sx={{ borderRadius: 2 }}>
-                <Typography fontWeight={700}>Honorarium Claim Succeeded</Typography>
+              <Alert severity="success" icon={<CheckCircleIcon fontSize="inherit" />}>
+                <Typography fontWeight={600}>Honorarium Claim Succeeded</Typography>
                 Your claim has been disbursed.
                 {honorariumClaim.reviewedAt && (
                   <Typography variant="caption" display="block" mt={0.5}>
@@ -495,30 +486,30 @@ export default function PostApprovalHub() {
             )}
 
             {honorariumClaim?.status === 'Rejected' && (
-              <Alert severity="error" icon={<ErrorOutlineIcon fontSize="inherit" />} sx={{ borderRadius: 2 }}>
-                <Typography fontWeight={700}>Honorarium Claim Rejected</Typography>
+              <Alert severity="error" icon={<ErrorOutlineIcon fontSize="inherit" />}>
+                <Typography fontWeight={600}>Honorarium Claim Rejected</Typography>
                 Review TDHEP's remark and upload a corrected PDF.
-                <Box sx={{ mt: 1, p: 1.5, bgcolor: 'rgba(220, 38, 38, 0.08)', borderRadius: 1 }}>
+                <Box sx={{ mt: 1, p: 1.5, bgcolor: 'rgba(180, 35, 24, 0.06)', borderRadius: 1 }}>
                   <strong>Review remark:</strong> {honorariumClaim.reviewRemark || 'No remark provided.'}
                 </Box>
               </Alert>
             )}
 
             {honorariumClaim?.status === 'PendingBendahariApproval' && (
-              <Alert severity="info" icon={<VerifiedIcon fontSize="inherit" />} sx={{ borderRadius: 2 }}>
+              <Alert severity="info" icon={<VerifiedIcon fontSize="inherit" />}>
                 Verified by TDHEP. Pending final disbursement from Bendahari UM.
               </Alert>
             )}
 
             {honorariumClaim?.status === 'Submitted' && (
-              <Alert severity="info" icon={<HourglassEmptyIcon fontSize="inherit" />} sx={{ borderRadius: 2 }}>
-                <Typography fontWeight={700}>Claim Submitted & Awaiting Review</Typography>
+              <Alert severity="info" icon={<HourglassEmptyIcon fontSize="inherit" />}>
+                <Typography fontWeight={600}>Claim Submitted & Awaiting Review</Typography>
                 Your consolidated PDF was submitted on {new Date(honorariumClaim.submittedAt).toLocaleString()}. TDHEP will review your claim documents shortly.
               </Alert>
             )}
 
             {honorariumClaim?.status === 'NotSubmitted' && (
-              <Alert severity="warning" icon={<InfoOutlinedIcon fontSize="inherit" />} sx={{ borderRadius: 2 }}>
+              <Alert severity="warning" icon={<InfoOutlinedIcon fontSize="inherit" />}>
                 <strong>No Claim Submitted Yet.</strong> Please compile all required documents into a single consolidated PDF before uploading.
               </Alert>
             )}
@@ -526,18 +517,18 @@ export default function PostApprovalHub() {
             <Grid container spacing={3}>
               {/* Instructions & Required Items */}
               <Grid size={{ xs: 12, md: 6 }}>
-                <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, bgcolor: '#f8fafc' }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#0f172a" mb={1}>
+                <Paper variant="outlined" sx={{ p: 2.5, bgcolor: 'background.default' }}>
+                  <Typography variant="subtitle1" fontWeight={600} color="text.primary" mb={1}>
                     Consolidated PDF Submission Guidelines
                   </Typography>
                   <Typography variant="body2" color="text.secondary" mb={2}>
                     To expedite financial audit and reimbursement, please merge the following <strong>7 items</strong> into <strong>ONE single PDF document</strong> (maximum file size: 25 MB):
                   </Typography>
 
-                  <List dense sx={{ bgcolor: '#fff', borderRadius: 1.5, border: '1px solid #e2e8f0', p: 1 }}>
+                  <List dense sx={{ bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid var(--mui-palette-divider)', p: 1 }}>
                     {HONORARIUM_REQUIRED_ITEMS.map((item, idx) => (
                       <ListItem key={idx} sx={{ py: 0.5 }}>
-                        <ListItemIcon sx={{ minWidth: 28, color: '#1e40af' }}>
+                        <ListItemIcon sx={{ minWidth: 28, color: 'primary.main' }}>
                           <CheckCircleIcon sx={{ fontSize: 16 }} />
                         </ListItemIcon>
                         <ListItemText
@@ -555,13 +546,13 @@ export default function PostApprovalHub() {
 
               {/* Upload Dropzone / Action Panel */}
               <Grid size={{ xs: 12, md: 6 }}>
-                <Paper variant="outlined" sx={{ p: 3, borderRadius: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#0f172a">
+                <Paper variant="outlined" sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <Typography variant="subtitle1" fontWeight={600} color="text.primary">
                     Submit Consolidated PDF
                   </Typography>
 
                   {honorariumError && (
-                    <Alert severity="error" sx={{ borderRadius: 1.5 }}>
+                    <Alert severity="error">
                       {honorariumError}
                     </Alert>
                   )}
@@ -569,18 +560,18 @@ export default function PostApprovalHub() {
                   {canUploadHonorarium ? (
                     <Box
                       sx={{
-                        border: '2px dashed #cbd5e1',
-                        borderRadius: 2,
+                        border: '2px dashed #cfd5de',
+                        borderRadius: '8px',
                         p: 3,
                         textAlign: 'center',
-                        bgcolor: '#f8fafc',
-                        '&:hover': { borderColor: '#1e40af', bgcolor: '#f1f5f9' },
+                        bgcolor: 'background.default',
+                        '&:hover': { borderColor: 'primary.main', bgcolor: 'background.default' },
                         cursor: 'pointer',
                       }}
                       component="label"
                     >
-                      <DescriptionIcon sx={{ fontSize: 44, color: '#64748b', mb: 1 }} />
-                      <Typography variant="body1" fontWeight={700} color="#0f172a">
+                      <DescriptionIcon sx={{ fontSize: 44, color: 'text.secondary', mb: 1 }} />
+                      <Typography variant="body1" fontWeight={600} color="text.primary">
                         {honorariumFile ? honorariumFile.name : 'Select Consolidated Claim PDF'}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" display="block">
@@ -607,7 +598,7 @@ export default function PostApprovalHub() {
                     disabled={!canUploadHonorarium || !honorariumFile || uploadHonorariumMutation.isPending}
                     onClick={handleHonorariumUploadSubmit}
                     startIcon={uploadHonorariumMutation.isPending ? <CircularProgress size={18} /> : <UploadFileIcon />}
-                    sx={{ py: 1.2, fontWeight: 700 }}
+                    sx={{ py: 1.2 }}
                   >
                     {uploadHonorariumMutation.isPending
                       ? 'Uploading Claim Document...'
@@ -618,10 +609,10 @@ export default function PostApprovalHub() {
 
                   {/* Existing Upload Preview */}
                   {honorariumClaim?.consolidatedPdfBlobUrl && (
-                    <Box sx={{ mt: 1, p: 2, bgcolor: '#f0fdf4', borderRadius: 2, border: '1px solid #bbf7d0' }}>
-                      <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                    <Box sx={{ mt: 1, p: 2, bgcolor: 'rgba(31, 122, 77, 0.05)', border: '1px solid #bbf7d0' }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                         <Box>
-                          <Typography variant="subtitle2" fontWeight={700} color="#166534">
+                          <Typography variant="subtitle2" fontWeight={600} color="success.main">
                             Active Submitted PDF
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
@@ -636,7 +627,7 @@ export default function PostApprovalHub() {
                           href={honorariumClaim.consolidatedPdfBlobUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          sx={{ textTransform: 'none', fontWeight: 600 }}
+                          sx={{ fontWeight: 600 }}
                         >
                           View Document
                         </Button>
@@ -650,7 +641,12 @@ export default function PostApprovalHub() {
           </Box>
         )}
 
-        {tabIndex === 2 && <DailyCheckInTab applicationId={applicationId} />}
+        {tabIndex === 2 && (
+          <DailyCheckInTab
+            applicationId={applicationId}
+            programId={application?.programId}
+          />
+        )}
 
         {tabIndex === 3 && (
           <PostMobilityTab

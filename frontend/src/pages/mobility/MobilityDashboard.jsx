@@ -5,17 +5,23 @@ import Layout from '../../components/Layout'
 import api from '../../api/axios'
 import {
   Box, Typography, Card, CardContent, Grid, Button,
-  Chip, CircularProgress, Alert, TextField, ToggleButtonGroup, ToggleButton, Paper
+  Chip, TextField, MenuItem, Paper, Skeleton, InputAdornment,
 } from '@mui/material'
+import SearchIcon from '@mui/icons-material/Search'
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt'
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered'
 import EventAvailableIcon from '@mui/icons-material/EventAvailable'
 import DownloadIcon from '@mui/icons-material/Download'
-import PeopleIcon from '@mui/icons-material/People'
+import PeopleIcon from '@mui/icons-material/PeopleOutlined'
 import { DataGrid, GridToolbarContainer, GridToolbarExport } from '@mui/x-data-grid'
 
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
+import EmptyState from '../../components/EmptyState'
+import { useNotify } from '../../components/SnackbarProvider'
+import { tokens } from '../../theme'
+
+const formatDate = (v) => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default function MobilityDashboard() {
   return (
@@ -29,7 +35,7 @@ export default function MobilityDashboard() {
 
 function CustomToolbar() {
   return (
-    <GridToolbarContainer sx={{ p: 1, borderBottom: '1px solid #e2e8f0' }}>
+    <GridToolbarContainer sx={{ px: 1.5, py: 1, borderBottom: `1px solid ${tokens.line}` }}>
       <GridToolbarExport />
     </GridToolbarContainer>
   )
@@ -39,6 +45,7 @@ function AcceptedStudentsPage() {
   const [selectedProgram, setSelectedProgram] = useState(null)
   const [search, setSearch] = useState('')
   const [exporting, setExporting] = useState(false)
+  const notify = useNotify()
 
   const { data: programs = [], isLoading: loadingPrograms } = useQuery({
     queryKey: ['programs'],
@@ -68,8 +75,8 @@ function AcceptedStudentsPage() {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
-    } catch (error) {
-      alert('Export failed. Try again.')
+    } catch {
+      notify('The export didn’t download. Try again.', 'error')
     } finally {
       setExporting(false)
     }
@@ -97,45 +104,45 @@ function AcceptedStudentsPage() {
       filterable: false,
       renderCell: (params) => params.api.getAllRowIds().indexOf(params.id) + 1,
     },
-    { field: 'studentName', headerName: 'Full Name', width: 180, fontWeight: 600 },
+    { field: 'studentName', headerName: 'Name', width: 180 },
     { field: 'studentEmail', headerName: 'Email', width: 200 },
-    { field: 'matricNumber', headerName: 'Matric No.', width: 120 },
+    { field: 'matricNumber', headerName: 'Matric no.', width: 120 },
     { field: 'faculty', headerName: 'Faculty', width: 150 },
-    { field: 'programme', headerName: 'Programme', width: 180 },
+    { field: 'programme', headerName: 'Programme of study', width: 180 },
     { field: 'phoneNumber', headerName: 'Phone', width: 130 },
-    { field: 'passportNumber', headerName: 'Passport No.', width: 130 },
+    { field: 'passportNumber', headerName: 'Passport no.', width: 130 },
     {
       field: 'passportExpiry',
-      headerName: 'Passport Expiry',
+      headerName: 'Passport expiry',
       width: 160,
       renderCell: (params) => {
-        if (!params.value) return '-'
+        if (!params.value) return '—'
         const date = new Date(params.value)
         const isNearExpiry = date - new Date() < sixMonths
         return (
           <Chip
-            label={date.toLocaleDateString()}
+            label={formatDate(date)}
             size="small"
-            color={isNearExpiry ? 'error' : 'success'}
-            sx={{ fontWeight: 700 }}
+            variant="outlined"
+            color={isNearExpiry ? 'error' : 'default'}
           />
         )
       }
     },
     {
       field: 'visaExpiry',
-      headerName: 'Visa Expiry',
+      headerName: 'Visa expiry',
       width: 160,
       renderCell: (params) => {
-        if (!params.value) return '-'
+        if (!params.value) return '—'
         const date = new Date(params.value)
         const isNearExpiry = date - new Date() < sixMonths
         return (
           <Chip
-            label={date.toLocaleDateString()}
+            label={formatDate(date)}
             size="small"
-            color={isNearExpiry ? 'error' : 'success'}
-            sx={{ fontWeight: 700 }}
+            variant="outlined"
+            color={isNearExpiry ? 'error' : 'default'}
           />
         )
       }
@@ -145,75 +152,46 @@ function AcceptedStudentsPage() {
   return (
     <>
       <PageHeader
-        title="Accepted Students Cohort"
-        subtitle="View and manage student cohorts accepted to your university's mobility programmes"
+        title="Accepted students"
+        subtitle="Students accepted to your university’s mobility programs."
       />
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-
-        {/* ToggleButtonGroup Selector */}
-        <Card>
-          <CardContent>
-            <Typography fontWeight={700} fontSize={15} mb={2} color="#0f172a">
-              Select Mobility Programme
-            </Typography>
-            {loadingPrograms && <CircularProgress size={20} />}
-            <ToggleButtonGroup
-              value={selectedProgram}
-              exclusive
-              onChange={(e, val) => {
-                if (val !== null) setSelectedProgram(val);
-              }}
-              color="primary"
-              size="small"
-              sx={{
-                flexWrap: 'wrap',
-                gap: 1.5,
-                border: 'none',
-                '& .MuiToggleButtonGroup-grouped': {
-                  border: '1px solid #e2e8f0 !important',
-                  borderRadius: '8px !important',
-                  margin: '0 !important',
-                  px: 2.5,
-                  py: 1,
-                  fontWeight: 600,
-                  textTransform: 'none'
-                }
-              }}
-            >
-              {programs.map(p => (
-                <ToggleButton key={p.id} value={p.id}>
-                  {p.name}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-          </CardContent>
-        </Card>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <TextField
+          select
+          label="Program"
+          value={selectedProgram ?? ''}
+          onChange={(e) => setSelectedProgram(e.target.value)}
+          disabled={loadingPrograms || programs.length === 0}
+          helperText={loadingPrograms ? 'Loading programs…' : undefined}
+          sx={{ width: { xs: '100%', sm: 420 } }}
+        >
+          {programs.map(p => (
+            <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>
+          ))}
+        </TextField>
 
         {selectedProgram && programDetails && (
           <>
-            {/* Stat Cards using Grid */}
-            <Grid container spacing={3}>
-              <Grid size={{ xs: 12, sm: 4 }}>
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 6, sm: 4 }}>
                 <StatCard
-                  label="Accepted Students"
+                  label="Accepted"
                   value={programDetails.totalAccepted}
-                  accentColor="#7c2d12"
                   icon={PeopleAltIcon}
                 />
               </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
+              <Grid size={{ xs: 6, sm: 4 }}>
                 <StatCard
-                  label="Total Quota"
+                  label="Places"
                   value={programDetails.program?.quota || 0}
-                  accentColor="#475569"
                   icon={FormatListNumberedIcon}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
                 <StatCard
-                  label="Slots Remaining"
+                  label="Places left"
                   value={Math.max(0, (programDetails.program?.quota || 0) - programDetails.totalAccepted)}
-                  accentColor="#d97706"
+                  accentColor="warning.main"
                   icon={EventAvailableIcon}
                 />
               </Grid>
@@ -221,36 +199,40 @@ function AcceptedStudentsPage() {
 
             {/* Students DataGrid Card */}
             <Card>
-              <CardContent sx={{ p: 3 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
-                  <Typography fontWeight={700} fontSize={16} color="#0f172a">
-                    Student List — {programDetails.program?.name}
+              <CardContent>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1.5 }}>
+                  <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>
+                    Students ({filteredStudents.length})
                   </Typography>
-                  <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      startIcon={<DownloadIcon />}
-                      onClick={handleExport}
-                      disabled={exporting}
-                      sx={{ py: 0.8 }}
-                    >
-                      {exporting ? 'Exporting...' : 'Export Excel'}
-                    </Button>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
                     <TextField
-                      size="small"
-                      placeholder="Search by name, email or matric..."
+                      placeholder="Name, email or matric no."
                       value={search}
                       onChange={e => setSearch(e.target.value)}
-                      sx={{ width: 280, bgcolor: '#fff' }}
+                      slotProps={{
+                        htmlInput: { 'aria-label': 'Search students' },
+                        input: { startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 18 }} /></InputAdornment> },
+                      }}
+                      sx={{ width: { xs: '100%', sm: 280 } }}
                     />
+                    <Button
+                      variant="outlined"
+                      color="inherit"
+                      startIcon={<DownloadIcon />}
+                      onClick={handleExport}
+                      loading={exporting}
+                    >
+                      Export to Excel
+                    </Button>
                   </Box>
                 </Box>
 
-                {loadingDetails && <CircularProgress />}
-
                 {!loadingDetails && rows.length === 0 && (
-                  <Alert severity="info" sx={{ borderRadius: 2 }}>No accepted students found.</Alert>
+                  <EmptyState
+                    compact
+                    title={search ? 'No students match this search' : 'No students accepted yet'}
+                    description={search ? 'Try a different name, email or matric number.' : 'Accepted students appear here once TDHEP approves them.'}
+                  />
                 )}
 
                 {!loadingDetails && rows.length > 0 && (
@@ -266,23 +248,7 @@ function AcceptedStudentsPage() {
                       pageSizeOptions={[10, 20]}
                       disableRowSelectionOnClick
                       slots={{ toolbar: CustomToolbar }}
-                      sx={{
-                        border: 'none',
-                        '& .MuiDataGrid-columnHeaders': {
-                          bgcolor: '#f1f5f9',
-                          borderBottom: '1px solid #e2e8f0',
-                        },
-                        '& .MuiDataGrid-columnHeaderTitle': {
-                          fontWeight: 700,
-                          color: '#334155',
-                        },
-                        '& .MuiDataGrid-cell': {
-                          borderBottom: '1px solid #f1f5f9',
-                        },
-                        '& .MuiDataGrid-row:hover': {
-                          bgcolor: '#f8fafc',
-                        },
-                      }}
+                      sx={{ border: 'none' }}
                     />
                   </Paper>
                 )}
@@ -291,10 +257,19 @@ function AcceptedStudentsPage() {
           </>
         )}
 
-        {!selectedProgram && (
-          <Alert severity="info" icon={<PeopleIcon />} sx={{ borderRadius: 2 }}>
-            Select a mobility programme above to view the accepted student list.
-          </Alert>
+        {selectedProgram && loadingDetails && (
+          <Box aria-hidden>
+            <Skeleton variant="rounded" height={96} sx={{ mb: 2 }} />
+            <Skeleton variant="rounded" height={360} />
+          </Box>
+        )}
+
+        {!selectedProgram && !loadingPrograms && (
+          <EmptyState
+            icon={PeopleIcon}
+            title={programs.length === 0 ? 'No programs yet' : 'Choose a program'}
+            description={programs.length === 0 ? 'Programs appear here once TDHEP publishes them.' : 'Pick a program above to see its accepted students.'}
+          />
         )}
       </Box>
     </>

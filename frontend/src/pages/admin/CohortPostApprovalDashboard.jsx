@@ -4,6 +4,9 @@ import api from '../../api/axios';
 import postApprovalApi from '../../api/postApprovalApi';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
+import EmptyState from '../../components/EmptyState';
+import { useNotify } from '../../components/SnackbarProvider';
+import { tokens } from '../../theme';
 import {
   Box,
   Typography,
@@ -40,7 +43,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 
 function CustomToolbar() {
   return (
-    <GridToolbarContainer sx={{ p: 1, borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc' }}>
+    <GridToolbarContainer sx={{ px: 1.5, py: 1, borderBottom: `1px solid ${tokens.line}` }}>
       <GridToolbarExport />
     </GridToolbarContainer>
   );
@@ -54,7 +57,7 @@ export default function CohortPostApprovalDashboard() {
   const [reviewStatus, setReviewStatus] = useState('PendingBendahariApproval');
   const [reviewRemark, setReviewRemark] = useState('');
   const [dialogError, setDialogError] = useState('');
-  const [successToast, setSuccessToast] = useState('');
+  const notify = useNotify();
 
   // 1. Fetch all mobility programs for the dropdown
   const { data: programs = [], isLoading: loadingPrograms } = useQuery({
@@ -89,8 +92,7 @@ export default function CohortPostApprovalDashboard() {
       setReviewDialogOpen(false);
       setSelectedClaimStudent(null);
       setReviewRemark('');
-      setSuccessToast(`Claim successfully updated to ${data.status}.`);
-      setTimeout(() => setSuccessToast(''), 4000);
+      notify(`Claim successfully updated to ${data.status}.`);
     },
     onError: (err) => {
       setDialogError(err.response?.data?.message || err.response?.data || 'Failed to submit review.');
@@ -132,12 +134,12 @@ export default function CohortPostApprovalDashboard() {
   const columns = [
     {
       field: 'studentName',
-      headerName: 'Student Name',
+      headerName: 'Student',
       flex: 1.2,
       minWidth: 160,
       renderCell: (params) => (
         <Box sx={{ py: 1 }}>
-          <Typography variant="body2" fontWeight={700} color="#0f172a">
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
             {params.value}
           </Typography>
           <Typography variant="caption" color="text.secondary">
@@ -148,20 +150,19 @@ export default function CohortPostApprovalDashboard() {
     },
     {
       field: 'matricNumber',
-      headerName: 'Matric No.',
+      headerName: 'Matric no.',
       width: 120,
       valueGetter: (value, row) => row.matricNumber || '—',
     },
     {
       field: 'assignedRole',
-      headerName: 'Cohort Role',
+      headerName: 'Cohort role',
       width: 140,
       renderCell: (params) => (
         <Chip
           label={params.value || 'Member'}
           size="small"
           variant="outlined"
-          sx={{ fontWeight: 600, fontSize: 11 }}
         />
       ),
     },
@@ -170,7 +171,7 @@ export default function CohortPostApprovalDashboard() {
       headerName: 'Size',
       width: 80,
       renderCell: (params) => (
-        <Typography variant="body2" fontWeight={700}>
+        <Typography variant="body2" sx={{ fontWeight: 500, lineHeight: 'inherit' }}>
           {params.value || '—'}
         </Typography>
       ),
@@ -182,38 +183,38 @@ export default function CohortPostApprovalDashboard() {
       renderCell: (params) =>
         params.value ? (
           <Tooltip title="View Letter of Undertaking">
-            <IconButton size="small" color="primary" href={params.row.signedLouBlobUrl} target="_blank">
-              <CheckCircleIcon sx={{ fontSize: 18, color: '#16a34a' }} />
+            <IconButton size="small" color="primary" href={params.row.signedLouBlobUrl} target="_blank" rel="noopener noreferrer">
+              <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />
             </IconButton>
           </Tooltip>
         ) : (
-          <CancelIcon sx={{ fontSize: 18, color: '#cbd5e1' }} />
+          <CancelIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
         ),
     },
     {
       field: 'flights',
-      headerName: 'Flights (Out / Ret)',
+      headerName: 'Flights (out / return)',
       width: 140,
       renderCell: (params) => (
-        <Stack direction="row" spacing={0.5} alignItems="center">
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
           {params.row.hasOutboundFlight ? (
             <Tooltip title="View Outbound Ticket">
-              <IconButton size="small" color="primary" href={params.row.outboundFlightTicketBlobUrl} target="_blank">
-                <CheckCircleIcon sx={{ fontSize: 16, color: '#16a34a' }} />
+              <IconButton size="small" color="primary" href={params.row.outboundFlightTicketBlobUrl} target="_blank" rel="noopener noreferrer">
+                <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
               </IconButton>
             </Tooltip>
           ) : (
-            <CancelIcon sx={{ fontSize: 16, color: '#cbd5e1' }} />
+            <CancelIcon sx={{ fontSize: 16, color: 'text.disabled' }} />
           )}
           <Typography variant="caption" color="text.secondary">/</Typography>
           {params.row.hasReturnFlight ? (
             <Tooltip title="View Return Ticket">
-              <IconButton size="small" color="primary" href={params.row.returnFlightTicketBlobUrl} target="_blank">
-                <CheckCircleIcon sx={{ fontSize: 16, color: '#16a34a' }} />
+              <IconButton size="small" color="primary" href={params.row.returnFlightTicketBlobUrl} target="_blank" rel="noopener noreferrer">
+                <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
               </IconButton>
             </Tooltip>
           ) : (
-            <CancelIcon sx={{ fontSize: 16, color: '#cbd5e1' }} />
+            <CancelIcon sx={{ fontSize: 16, color: 'text.disabled' }} />
           )}
         </Stack>
       ),
@@ -225,12 +226,12 @@ export default function CohortPostApprovalDashboard() {
       renderCell: (params) =>
         params.value ? (
           <Tooltip title="View Insurance Document">
-            <IconButton size="small" color="primary" href={params.row.insuranceDocumentBlobUrl} target="_blank">
-              <CheckCircleIcon sx={{ fontSize: 18, color: '#16a34a' }} />
+            <IconButton size="small" color="primary" href={params.row.insuranceDocumentBlobUrl} target="_blank" rel="noopener noreferrer">
+              <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />
             </IconButton>
           </Tooltip>
         ) : (
-          <CancelIcon sx={{ fontSize: 18, color: '#cbd5e1' }} />
+          <CancelIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
         ),
     },
     {
@@ -240,47 +241,48 @@ export default function CohortPostApprovalDashboard() {
       renderCell: (params) =>
         params.value ? (
           <Tooltip title="View UMGlobe Form">
-            <IconButton size="small" color="primary" href={params.row.umGlobeFormBlobUrl} target="_blank">
-              <CheckCircleIcon sx={{ fontSize: 18, color: '#16a34a' }} />
+            <IconButton size="small" color="primary" href={params.row.umGlobeFormBlobUrl} target="_blank" rel="noopener noreferrer">
+              <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />
             </IconButton>
           </Tooltip>
         ) : (
-          <CancelIcon sx={{ fontSize: 18, color: '#cbd5e1' }} />
+          <CancelIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
         ),
     },
     {
       field: 'isCompleted',
-      headerName: 'Checklist Clearance',
+      headerName: 'Checklist',
       width: 160,
       renderCell: (params) => (
         <Chip
           icon={params.value ? <CheckCircleIcon sx={{ fontSize: 14 }} /> : <HourglassTopIcon sx={{ fontSize: 14 }} />}
-          label={params.value ? 'Cleared (5/5)' : 'Pending'}
+          label={params.value ? 'Cleared (5/5)' : 'In progress'}
           color={params.value ? 'success' : 'default'}
           size="small"
-          sx={{ fontWeight: 700 }}
+          variant="outlined"
         />
       ),
     },
     {
       field: 'honorariumStatus',
-      headerName: 'Honorarium Status',
+      headerName: 'Honorarium',
       width: 160,
       renderCell: (params) => {
         const statusMap = {
           Succeeded: { label: 'Succeeded', color: 'success' },
+          Approved: { label: 'Approved', color: 'success' },
           PendingBendahariApproval: { label: 'Pending Bendahari', color: 'info' },
-          Submitted: { label: 'Review Pending', color: 'warning' },
+          Submitted: { label: 'Needs review', color: 'warning' },
           Rejected: { label: 'Rejected', color: 'error' },
-          NotSubmitted: { label: 'Not Submitted', color: 'default' },
+          NotSubmitted: { label: 'Not submitted', color: 'default' },
         };
         const s = statusMap[params.value] || statusMap.NotSubmitted;
-        return <Chip label={s.label} color={s.color} size="small" sx={{ fontWeight: 700 }} />;
+        return <Chip label={s.label} color={s.color} size="small" variant="outlined" />;
       },
     },
     {
       field: 'actions',
-      headerName: 'Claim Review',
+      headerName: 'Claim',
       width: 140,
       sortable: false,
       renderCell: (params) => {
@@ -290,13 +292,12 @@ export default function CohortPostApprovalDashboard() {
           <Button
             variant={isAwaitingReview ? 'contained' : 'outlined'}
             size="small"
-            color={params.row.honorariumStatus === 'Succeeded' ? 'success' : 'primary'}
+            color={isAwaitingReview ? 'primary' : 'inherit'}
             disabled={!hasClaim}
-            startIcon={<RateReviewIcon sx={{ fontSize: 14 }} />}
+            startIcon={hasClaim ? <RateReviewIcon sx={{ fontSize: 16 }} /> : undefined}
             onClick={() => handleOpenReview(params.row)}
-            sx={{ textTransform: 'none', fontSize: 11.5, fontWeight: 700 }}
           >
-            {hasClaim ? 'Review' : 'No Claim'}
+            {hasClaim ? 'Review' : 'No claim'}
           </Button>
         );
       },
@@ -304,29 +305,25 @@ export default function CohortPostApprovalDashboard() {
   ];
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <PageHeader
-        title="Cohort Pre-Departure & Honorarium Matrix"
-        subtitle="Track student readiness, delegation equipment logistics, and audit post-program honorarium claims."
+        title="Post-approval"
+        subtitle="Pre-departure checklists and honorarium claims for each approved cohort."
+        actions={
+          <Button variant="outlined" color="inherit" startIcon={<RefreshIcon />} onClick={() => refetchMatrix()}>
+            Refresh
+          </Button>
+        }
       />
 
-      {successToast && (
-        <Alert severity="success" sx={{ borderRadius: 2 }}>
-          {successToast}
-        </Alert>
-      )}
-
-      {/* Program Selector & Controls */}
-      <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, bgcolor: '#fff' }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center" justifyContent="space-between">
+      <Box sx={{ mt: -3 }}>
           <TextField
             select
-            size="small"
-            label="Select Mobility Program Cohort"
+            label="Program"
             value={currentProgramId}
             onChange={(e) => setSelectedProgramId(e.target.value)}
             disabled={loadingPrograms}
-            sx={{ minWidth: 320, bgcolor: '#f8fafc' }}
+            sx={{ width: { xs: '100%', sm: 420 } }}
           >
             {programs.map((p) => (
               <MenuItem key={p.id} value={p.id}>
@@ -334,43 +331,36 @@ export default function CohortPostApprovalDashboard() {
               </MenuItem>
             ))}
           </TextField>
+      </Box>
 
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<RefreshIcon />}
-            onClick={() => refetchMatrix()}
-            sx={{ textTransform: 'none', fontWeight: 600 }}
-          >
-            Refresh Matrix
-          </Button>
-        </Stack>
-      </Paper>
+      {!loadingPrograms && programs.length === 0 && (
+        <EmptyState title="No programs yet" description="Create a program first. Its approved students will be tracked here." />
+      )}
 
       {/* Stat Cards */}
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-          <StatCard label="Approved Delegates" value={totalApproved} accentColor="#4c1d95" icon={PeopleIcon} />
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
+          <StatCard label="Approved students" value={totalApproved} accentColor="primary.main" icon={PeopleIcon} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-          <StatCard label="Checklists Cleared" value={checklistCompleted} accentColor="#16a34a" icon={TaskAltIcon} />
+        <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
+          <StatCard label="Checklists cleared" value={checklistCompleted} accentColor="success.main" icon={TaskAltIcon} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-          <StatCard label="Claims Pending" value={claimsSubmitted} accentColor="#d97706" icon={HourglassTopIcon} />
+        <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
+          <StatCard label="Claims to review" value={claimsSubmitted} accentColor="warning.main" icon={HourglassTopIcon} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-          <StatCard label="Pending Bendahari" value={claimsPendingBendahari} accentColor="#2563eb" icon={PaymentsIcon} />
+        <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
+          <StatCard label="Pending Bendahari" value={claimsPendingBendahari} accentColor="info.main" icon={PaymentsIcon} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-          <StatCard label="Claims Succeeded" value={claimsSucceeded} accentColor="#16a34a" icon={CheckCircleIcon} />
+        <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
+          <StatCard label="Claims paid" value={claimsSucceeded} accentColor="success.main" icon={CheckCircleIcon} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-          <StatCard label="Claims Rejected" value={claimsRejected} accentColor="#dc2626" icon={CancelIcon} />
+        <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
+          <StatCard label="Claims rejected" value={claimsRejected} accentColor="error.main" icon={CancelIcon} />
         </Grid>
       </Grid>
 
       {/* Data Grid Table */}
-      <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden', height: 620, bgcolor: '#fff' }}>
+      <Paper variant="outlined" sx={{ overflow: 'hidden', height: 620 }}>
         <DataGrid
           rows={cohortMatrix}
           columns={columns}
@@ -378,63 +368,60 @@ export default function CohortPostApprovalDashboard() {
           loading={loadingMatrix}
           slots={{ toolbar: CustomToolbar }}
           disableRowSelectionOnClick
+          getRowHeight={() => 'auto'}
           pageSizeOptions={[10, 25, 50]}
           initialState={{
             pagination: { paginationModel: { pageSize: 10 } },
           }}
-          sx={{
-            border: 'none',
-            '& .MuiDataGrid-columnHeaders': { bgcolor: '#f8fafc', fontWeight: 700, fontSize: 13 },
-            '& .MuiDataGrid-row:hover': { bgcolor: '#f8fafc' },
-          }}
+          sx={{ border: 'none', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center', py: 1 } }}
         />
       </Paper>
 
       {/* Claim Review Modal Dialog */}
       <Dialog open={reviewDialogOpen} onClose={() => setReviewDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800, pb: 1 }}>
+        <DialogTitle>
           Honorarium Claim Review: {selectedClaimStudent?.studentName}
         </DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
           {dialogError && (
-            <Alert severity="error" sx={{ borderRadius: 1.5 }}>
+            <Alert severity="error" role="alert">
               {dialogError}
             </Alert>
           )}
 
-          <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2, border: '1px solid #e2e8f0' }}>
-            <Typography variant="body2" color="text.secondary">
-              <strong>Matriculation:</strong> {selectedClaimStudent?.matricNumber || 'N/A'} •{' '}
-              <strong>Email:</strong> {selectedClaimStudent?.studentEmail}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" mt={0.5}>
-              <strong>Current Status:</strong> {selectedClaimStudent?.honorariumStatus}
-            </Typography>
+          <Box
+            component="dl"
+            sx={{
+              m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, fontSize: 14,
+              '& dt': { color: tokens.inkMuted }, '& dd': { m: 0 },
+            }}
+          >
+            <dt>Matric no.</dt><dd>{selectedClaimStudent?.matricNumber || '—'}</dd>
+            <dt>Email</dt><dd>{selectedClaimStudent?.studentEmail}</dd>
+            <dt>Current status</dt><dd>{selectedClaimStudent?.honorariumStatus}</dd>
           </Box>
 
           {/* Consolidated PDF Preview Link */}
           {selectedClaimStudent?.honorariumPdfBlobUrl ? (
             <Button
-              variant="contained"
-              color="primary"
+              variant="outlined"
               startIcon={<VisibilityIcon />}
               href={selectedClaimStudent.honorariumPdfBlobUrl}
               target="_blank"
               rel="noopener noreferrer"
-              sx={{ py: 1.2, fontWeight: 700 }}
+              sx={{ alignSelf: 'flex-start' }}
             >
-              Open Consolidated PDF in New Tab
+              Open claim PDF (new tab)
             </Button>
           ) : (
-            <Alert severity="warning">No PDF file attached to this claim.</Alert>
+            <Alert severity="warning">This claim has no PDF attached.</Alert>
           )}
 
           <FormControl component="fieldset">
-            <FormLabel component="legend" sx={{ fontWeight: 700, color: '#0f172a', mb: 0.5 }}>
-              Review Decision
+            <FormLabel component="legend" sx={{ fontWeight: 500, color: 'text.primary', mb: 0.5 }}>
+              Decision
             </FormLabel>
             <RadioGroup
-              row
               value={reviewStatus}
               onChange={(e) => setReviewStatus(e.target.value)}
             >
@@ -459,18 +446,17 @@ export default function CohortPostApprovalDashboard() {
             required={reviewStatus === 'Rejected'}
           />
         </DialogContent>
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={() => setReviewDialogOpen(false)} sx={{ fontWeight: 600 }}>
+        <DialogActions>
+          <Button variant="outlined" color="inherit" onClick={() => setReviewDialogOpen(false)}>
             Cancel
           </Button>
           <Button
             variant="contained"
-            color={reviewStatus === 'Rejected' ? 'error' : reviewStatus === 'Succeeded' ? 'success' : 'primary'}
+            color={reviewStatus === 'Rejected' ? 'error' : 'primary'}
             onClick={handleSubmitReview}
-            disabled={reviewMutation.isPending}
-            sx={{ fontWeight: 700, px: 3 }}
+            loading={reviewMutation.isPending}
           >
-            {reviewMutation.isPending ? 'Submitting...' : 'Confirm Decision'}
+            Confirm Decision
           </Button>
         </DialogActions>
       </Dialog>

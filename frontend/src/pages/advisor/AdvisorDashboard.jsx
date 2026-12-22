@@ -8,15 +8,73 @@ import TranscriptOcrTable from '../../components/TranscriptOcrTable'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import Layout from '../../components/Layout'
+import EmptyState from '../../components/EmptyState'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import StatusBadge from '../../components/StatusBadge'
+import { useNotify } from '../../components/SnackbarProvider'
+import { tokens } from '../../theme'
 import {
   Box, Typography, Grid, Paper, Card, CardContent, Tabs, Tab,
-  TextField, Button, Avatar, Chip, Alert, CircularProgress,
-  Collapse, Stack, Divider, Link, Stepper, Step, StepLabel, Dialog, DialogTitle,
-  DialogContent, DialogContentText, DialogActions
+  TextField, Button, Avatar, Chip, Alert, Skeleton,
+  Collapse, Stack, Divider, Link, Stepper, Step, StepLabel,
 } from '@mui/material'
-import SchoolIcon from '@mui/icons-material/School'
-import PersonAddAlt1Icon from '@mui/icons-material/PersonAddAlt1'
+import SchoolIcon from '@mui/icons-material/SchoolOutlined'
+import PersonAddAlt1Icon from '@mui/icons-material/PersonAddAlt1Outlined'
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty'
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
+import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined'
+import CheckIcon from '@mui/icons-material/Check'
+
+const initialsOf = (name = '') => name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+const formatDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
+const formatDateTime = (v) =>
+  v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+const statusText = (s = '') => s.replace(/_/g, ' ')
+
+const apiErrorText = (err, fallback) => {
+  const data = err?.response?.data
+  if (typeof data === 'string' && data) return data
+  if (data?.message) return data.message
+  return fallback
+}
+
+function SectionTitle({ children, sx }) {
+  return <Typography variant="h3" component="h2" sx={{ fontSize: 15, ...sx }}>{children}</Typography>
+}
+
+/** Approval history, newest decisions last. */
+function ApprovalLogList({ logs }) {
+  if (!logs || logs.length === 0) {
+    return <Typography variant="body2" color="text.secondary">No decisions yet.</Typography>
+  }
+  return (
+    <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1.5 }}>
+      {logs.map((log) => (
+        <Box
+          component="li"
+          key={log.id}
+          sx={{
+            pl: 1.75,
+            borderLeft: '2px solid',
+            borderColor: log.toStatus === 'Rejected' ? 'error.main' : log.toStatus === 'Approved' ? 'success.main' : tokens.lineStrong,
+          }}
+        >
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1 }}>
+            <Typography variant="body2" sx={{ fontWeight: 500 }}>{log.actorName}</Typography>
+            <Typography variant="caption">{log.actorRole}</Typography>
+            <Typography variant="caption" sx={{ ml: 'auto' }}>{formatDateTime(log.timestamp)}</Typography>
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            {statusText(log.fromStatus)} → {statusText(log.toStatus)}
+          </Typography>
+          {log.remark && (
+            <Typography variant="body2" sx={{ mt: 0.25 }}>“{log.remark}”</Typography>
+          )}
+        </Box>
+      ))}
+    </Box>
+  )
+}
 
 function StudentApplicationHistory({ studentId }) {
   const { data: studentApps = [], isLoading } = useQuery({
@@ -24,10 +82,10 @@ function StudentApplicationHistory({ studentId }) {
     queryFn: () => api.get('/applications').then(r => r.data.filter(a => a.studentId === studentId))
   });
 
-  if (isLoading) return <CircularProgress size={20} />;
+  if (isLoading) return <Skeleton variant="rounded" height={96} />;
 
   if (studentApps.length === 0) {
-    return <Typography color="text.secondary" variant="body2">No applications submitted yet.</Typography>;
+    return <Typography color="text.secondary" variant="body2">This student hasn’t applied to a program yet.</Typography>;
   }
 
   const getActiveStep = (status) => {
@@ -42,85 +100,34 @@ function StudentApplicationHistory({ studentId }) {
     }
   };
 
-  const steps = ['Submitted', 'Advisor Review', 'TDHEP Review', 'Outcome'];
+  const steps = ['Submitted', 'Advisor review', 'TDHEP review', 'Outcome'];
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, mt: 1 }}>
+    <Box sx={{ display: 'grid', gap: 2 }}>
       {studentApps.map((app) => {
         const activeStep = getActiveStep(app.status);
         const isRejected = app.status === 'Rejected';
         return (
-          <Paper key={app.id} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5, flexWrap: 'wrap', gap: 1 }}>
-              <Typography variant="subtitle2" fontWeight={700}>
-                {app.programName} ({app.destinationCountry})
+          <Paper key={app.id} variant="outlined" sx={{ p: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {app.programName}, {app.destinationCountry}
               </Typography>
-              <Chip
-                label={app.status.replace(/_/g, ' ')}
-                size="small"
-                color={app.status === 'Approved' ? 'success' : app.status === 'Rejected' ? 'error' : 'warning'}
-                sx={{ fontWeight: 700 }}
-              />
+              <StatusBadge status={app.status} />
             </Box>
-            
-            <Box sx={{ width: '100%', mb: 3 }}>
-              <Stepper activeStep={activeStep} alternativeLabel>
-                {steps.map((label, index) => {
-                  const labelProps = {};
-                  if (index === 3 && isRejected) {
-                    labelProps.error = true;
-                  }
-                  return (
-                    <Step key={label}>
-                      <StepLabel {...labelProps}>{index === 3 && isRejected ? 'Rejected' : label}</StepLabel>
-                    </Step>
-                  );
-                })}
+
+            <Box sx={{ overflowX: 'auto', mb: 2 }}>
+              <Stepper activeStep={activeStep} alternativeLabel sx={{ minWidth: 300 }}>
+                {steps.map((label, index) => (
+                  <Step key={label}>
+                    <StepLabel error={index === 3 && isRejected}>{index === 3 && isRejected ? 'Rejected' : label}</StepLabel>
+                  </Step>
+                ))}
               </Stepper>
             </Box>
 
-            <Typography variant="subtitle2" fontWeight={700} mb={1.5} color="text.secondary">Approval History Logs</Typography>
-            {app.approvalLogs && app.approvalLogs.length > 0 ? (
-              <Box sx={{ display: 'grid', gap: 1 }}>
-                {app.approvalLogs.map((log) => {
-                  const initials = log.actorName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
-                  return (
-                    <Paper
-                      key={log.id}
-                      variant="outlined"
-                      sx={{
-                        p: 1.5,
-                        borderLeft: '3px solid',
-                        borderColor: log.toStatus === 'Approved' ? 'success.main'
-                                   : log.toStatus === 'Rejected' ? 'error.main' : 'primary.main',
-                        bgcolor: 'action.hover'
-                      }}
-                    >
-                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <Avatar sx={{ width: 24, height: 24, fontSize: 10, bgcolor: 'primary.light', color: 'primary.contrastText' }}>{initials}</Avatar>
-                          <Typography variant="subtitle2" sx={{ fontSize: 12, fontWeight: 700 }}>{log.actorName}</Typography>
-                          <Chip label={log.actorRole} size="small" variant="outlined" sx={{ height: 18, fontSize: 9, fontWeight: 600 }} />
-                        </Stack>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
-                          {new Date(log.timestamp).toLocaleString()}
-                        </Typography>
-                      </Box>
-                      <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 600 }} mb={0.5}>
-                        {log.fromStatus} → {log.toStatus}
-                      </Typography>
-                      {log.remark && (
-                        <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: 11.5 }}>
-                          "{log.remark}"
-                        </Typography>
-                      )}
-                    </Paper>
-                  );
-                })}
-              </Box>
-            ) : (
-              <Typography variant="caption" color="text.secondary">No approval logs found.</Typography>
-            )}
+            <Typography variant="body2" sx={{ fontWeight: 500, mb: 1 }}>Approval history</Typography>
+            <ApprovalLogList logs={app.approvalLogs} />
           </Paper>
         );
       })}
@@ -128,206 +135,190 @@ function StudentApplicationHistory({ studentId }) {
   );
 }
 
+function DocumentPanel({ title, href, linkLabel, children }) {
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{title}</Typography>
+        <Link href={href} target="_blank" rel="noopener noreferrer" underline="hover" sx={{ fontSize: 13.5, fontWeight: 500 }}>
+          {linkLabel}
+        </Link>
+      </Stack>
+      {children}
+    </Paper>
+  )
+}
+
+function ExpiryLine({ valid, expiry }) {
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, flexWrap: 'wrap' }}>
+      <Chip
+        label={valid ? 'Valid for 6+ months' : 'Expires within 6 months'}
+        color={valid ? 'success' : 'error'}
+        size="small"
+        variant="outlined"
+      />
+      {expiry && <Typography variant="caption">Expires {formatDate(expiry)}</Typography>}
+    </Stack>
+  )
+}
+
+function DocChip({ label, uploaded }) {
+  return (
+    <Chip
+      size="small"
+      variant="outlined"
+      color={uploaded ? 'success' : 'default'}
+      icon={uploaded ? <CheckIcon sx={{ fontSize: 16 }} /> : undefined}
+      label={uploaded ? label : `No ${label.toLowerCase()}`}
+    />
+  )
+}
+
 function StudentCard({ student, onAccept, acceptMutation }) {
   const [open, setOpen] = useState(false)
-  const initials = student.studentName ? student.studentName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : ''
   const isPending = student.advisorStatus === 'Pending'
+  const detailsId = `student-details-${student.studentId}`
 
   const sixMonths = 6 * 30 * 24 * 60 * 60 * 1000
   const isPassportValid = student.passportExpiry && (new Date(student.passportExpiry) - new Date() > sixMonths)
   const isVisaValid = student.visaExpiry && (new Date(student.visaExpiry) - new Date() > sixMonths)
 
+  const profileRows = [
+    ['Matric no.', student.matricNumber],
+    ['Faculty', student.faculty],
+    ['Programme of study', student.programme],
+    ['Current year', student.currentYear],
+    ['Phone', student.phoneNumber],
+  ]
+
   return (
-    <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, mb: 2 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        <Avatar
-          src={student.profilePhotoUrl || undefined}
-          sx={{
-            width: 48,
-            height: 48,
-            bgcolor: '#dcfce7',
-            color: '#15803d',
-            fontWeight: 700,
-            fontSize: 14
-          }}
-        >
-          {initials}
-        </Avatar>
-        <Box>
-          <Typography fontWeight={700}>
-            {student.studentName}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {student.studentEmail}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Matric: {student.matricNumber || 'N/A'} • Faculty: {student.faculty || 'N/A'} • Prog: {student.programme || 'N/A'}
-          </Typography>
-        </Box>
-        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          {isPending ? (
-            <Button
-              variant="contained"
-              color="success"
-              size="small"
-              onClick={() => onAccept(student.studentId)}
-              disabled={acceptMutation.isPending}
-              sx={{ textTransform: 'none', fontWeight: 600 }}
-            >
-              Accept Supervision
-            </Button>
-          ) : (
-            <Chip
-              label="Accepted"
-              color="success"
-              size="small"
-              sx={{ fontWeight: 700 }}
-            />
-          )}
-
-          <Chip
-            label={student.passportUploaded ? "Passport ✓" : "Passport"}
-            color={student.passportUploaded ? "success" : "default"}
-            variant={student.passportUploaded ? "filled" : "outlined"}
-            size="small"
-            sx={{ fontWeight: 600 }}
-          />
-          <Chip
-            label={student.visaUploaded ? "Visa ✓" : "Visa"}
-            color={student.visaUploaded ? "success" : "default"}
-            variant={student.visaUploaded ? "filled" : "outlined"}
-            size="small"
-            sx={{ fontWeight: 600 }}
-          />
-          <Chip
-            label={student.transcriptUploaded ? "Transcript ✓" : "Transcript"}
-            color={student.transcriptUploaded ? "success" : "default"}
-            variant={student.transcriptUploaded ? "filled" : "outlined"}
-            size="small"
-            sx={{ fontWeight: 600 }}
-          />
-
-          <Button
-            size="small"
-            variant="text"
-            onClick={() => setOpen(!open)}
-            sx={{
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
+    <Card component="article">
+      <CardContent>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+          <Avatar
+            src={student.profilePhotoUrl || undefined}
+            alt=""
+            sx={{ width: 44, height: 44, bgcolor: 'background.default', color: 'text.primary', border: `1px solid ${tokens.line}`, fontWeight: 600, fontSize: 14 }}
           >
-            {open ? 'Hide details' : 'View details'}
-          </Button>
+            {initialsOf(student.studentName)}
+          </Avatar>
+          <Box sx={{ minWidth: 0, flex: '1 1 220px' }}>
+            <Typography sx={{ fontWeight: 600 }}>{student.studentName}</Typography>
+            <Typography variant="body2" color="text.secondary">{student.studentEmail}</Typography>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <DocChip label="Passport" uploaded={student.passportUploaded} />
+            <DocChip label="Visa" uploaded={student.visaUploaded} />
+            <DocChip label="Transcript" uploaded={student.transcriptUploaded} />
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: { md: 'auto' } }}>
+            {isPending ? (
+              <Button
+                variant="contained"
+                size="small"
+                onClick={() => onAccept(student.studentId)}
+                loading={acceptMutation.isPending && acceptMutation.variables === student.studentId}
+                disabled={acceptMutation.isPending}
+              >
+                Accept supervision
+              </Button>
+            ) : (
+              <Chip label="Supervising" size="small" variant="outlined" color="success" />
+            )}
+            <Button
+              size="small"
+              color="inherit"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              aria-controls={detailsId}
+            >
+              {open ? 'Hide details' : 'View details'}
+            </Button>
+          </Box>
         </Box>
-      </Box>
 
-      <Collapse in={open} sx={{ mt: 3 }}>
-        <Divider sx={{ mb: 3 }} />
-        <Grid container spacing={3}>
-          <Grid item xs={12} md={6}>
-            <Typography variant="subtitle2" fontWeight={700} mb={2}>Supervised Student Profile Details</Typography>
-            <Stack spacing={2}>
-              <TextField fullWidth size="small" label="Phone Number" value={student.phoneNumber || 'Not provided'} variant="filled" disabled />
-              <TextField fullWidth size="small" label="Faculty" value={student.faculty || 'Not provided'} variant="filled" disabled />
-              <TextField fullWidth size="small" label="Programme" value={student.programme || 'Not provided'} variant="filled" disabled />
-              <TextField fullWidth size="small" label="Current Year" value={student.currentYear || 'Not provided'} variant="filled" disabled />
-            </Stack>
+        <Collapse in={open} id={detailsId} unmountOnExit>
+          <Divider sx={{ my: 2.5 }} />
+          <Grid container spacing={3}>
+            <Grid size={{ xs: 12, md: 5 }}>
+              <SectionTitle sx={{ fontSize: 14, mb: 1.5 }}>Profile</SectionTitle>
+              <Box
+                component="dl"
+                sx={{
+                  m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 1, fontSize: 14,
+                  '& dt': { color: tokens.inkMuted }, '& dd': { m: 0 },
+                }}
+              >
+                {profileRows.map(([k, v]) => (
+                  <Box key={k} sx={{ display: 'contents' }}>
+                    <dt>{k}</dt>
+                    <dd>{v || '—'}</dd>
+                  </Box>
+                ))}
+              </Box>
+            </Grid>
+
+            <Grid size={{ xs: 12, md: 7 }}>
+              <SectionTitle sx={{ fontSize: 14, mb: 1.5 }}>Documents</SectionTitle>
+              <Stack spacing={1.5}>
+                {student.passportUploaded ? (
+                  <DocumentPanel title="Passport" href={student.passportBlobUrl} linkLabel="Open passport">
+                    <ExpiryLine valid={isPassportValid} expiry={student.passportExpiry} />
+                    {student.passportOcrConfirmed && student.passportOcrData ? (
+                      <PassportOcrTable ocrData={student.passportOcrData} />
+                    ) : (
+                      <Typography variant="caption" component="p">The student hasn’t confirmed the details read from this passport.</Typography>
+                    )}
+                  </DocumentPanel>
+                ) : (
+                  <Alert severity="warning">No passport uploaded.</Alert>
+                )}
+
+                {student.visaUploaded ? (
+                  <DocumentPanel title="Visa" href={student.visaBlobUrl} linkLabel="Open visa">
+                    <Typography variant="body2" sx={{ mb: 1 }}>Type: {student.visaType || '—'}</Typography>
+                    <ExpiryLine valid={isVisaValid} expiry={student.visaExpiry} />
+                  </DocumentPanel>
+                ) : (
+                  <Alert severity="warning">No visa uploaded.</Alert>
+                )}
+
+                {student.transcriptUploaded ? (
+                  <DocumentPanel title="Academic transcript" href={student.transcriptBlobUrl} linkLabel="Open transcript">
+                    {student.transcriptOcrConfirmed && student.transcriptOcrData ? (
+                      <TranscriptOcrTable ocrData={student.transcriptOcrData} />
+                    ) : (
+                      <Typography variant="caption" component="p">The student hasn’t confirmed the details read from this transcript.</Typography>
+                    )}
+                  </DocumentPanel>
+                ) : (
+                  <Alert severity="warning">No transcript uploaded.</Alert>
+                )}
+              </Stack>
+            </Grid>
           </Grid>
 
-          <Grid item xs={12} md={6}>
-            <Typography variant="subtitle2" fontWeight={700} mb={2}>Document & OCR Details</Typography>
-            <Stack spacing={2.5}>
-              {student.passportUploaded ? (
-                <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.paper' }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
-                    <Typography variant="body2" fontWeight={700}>PASSPORT</Typography>
-                    <Link href={student.passportBlobUrl} target="_blank" rel="noreferrer" underline="hover" sx={{ fontSize: 13, fontWeight: 600 }}>
-                      View Passport
-                    </Link>
-                  </Stack>
-                  <Stack direction="row" spacing={1} alignItems="center" mb={1.5}>
-                    <Chip
-                      label={isPassportValid ? "Valid (> 6 months)" : "Expires soon (≤ 6 months)"}
-                      color={isPassportValid ? "success" : "error"}
-                      size="small"
-                      sx={{ fontWeight: 600 }}
-                    />
-                    {student.passportExpiry && (
-                      <Typography variant="caption" color="text.secondary">
-                        Expiry: {new Date(student.passportExpiry).toLocaleDateString()}
-                      </Typography>
-                    )}
-                  </Stack>
-                  {student.passportOcrConfirmed && student.passportOcrData ? (
-                    <PassportOcrTable ocrData={student.passportOcrData} />
-                  ) : (
-                    <Typography variant="caption" color="text.secondary" display="block">No OCR data confirmed yet</Typography>
-                  )}
-                </Paper>
-              ) : (
-                <Alert severity="warning" sx={{ py: 0.5, borderRadius: 2 }}>Passport not uploaded</Alert>
-              )}
+          <Divider sx={{ my: 2.5 }} />
+          <SectionTitle sx={{ fontSize: 14, mb: 1.5 }}>Applications</SectionTitle>
+          <StudentApplicationHistory studentId={student.studentId} />
+        </Collapse>
+      </CardContent>
+    </Card>
+  )
+}
 
-              {student.visaUploaded ? (
-                <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.paper' }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
-                    <Typography variant="body2" fontWeight={700}>VISA</Typography>
-                    <Link href={student.visaBlobUrl} target="_blank" rel="noreferrer" underline="hover" sx={{ fontSize: 13, fontWeight: 600 }}>
-                      View Visa
-                    </Link>
-                  </Stack>
-                  <Typography variant="body2" sx={{ mb: 1 }}>
-                    <strong>Type:</strong> {student.visaType || 'N/A'}
-                  </Typography>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <Chip
-                      label={isVisaValid ? "Valid (> 6 months)" : "Expires soon (≤ 6 months)"}
-                      color={isVisaValid ? "success" : "error"}
-                      size="small"
-                      sx={{ fontWeight: 600 }}
-                    />
-                    {student.visaExpiry && (
-                      <Typography variant="caption" color="text.secondary">
-                        Expiry: {new Date(student.visaExpiry).toLocaleDateString()}
-                      </Typography>
-                    )}
-                  </Stack>
-                </Paper>
-              ) : (
-                <Alert severity="warning" sx={{ py: 0.5, borderRadius: 2 }}>Visa not uploaded</Alert>
-              )}
-
-              {student.transcriptUploaded ? (
-                <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.paper' }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
-                    <Typography variant="body2" fontWeight={700}>ACADEMIC TRANSCRIPT</Typography>
-                    <Link href={student.transcriptBlobUrl} target="_blank" rel="noreferrer" underline="hover" sx={{ fontSize: 13, fontWeight: 600 }}>
-                      View Transcript
-                    </Link>
-                  </Stack>
-                  {student.transcriptOcrConfirmed && student.transcriptOcrData ? (
-                    <TranscriptOcrTable ocrData={student.transcriptOcrData} />
-                  ) : (
-                    <Typography variant="caption" color="text.secondary" display="block">No OCR data confirmed yet</Typography>
-                  )}
-                </Paper>
-              ) : (
-                <Alert severity="warning" sx={{ py: 0.5, borderRadius: 2 }}>Transcript not uploaded</Alert>
-              )}
-            </Stack>
-          </Grid>
-        </Grid>
-
-        <Divider sx={{ my: 3 }} />
-        <Typography variant="subtitle2" fontWeight={700} mb={1.5}>Application History</Typography>
-        <StudentApplicationHistory studentId={student.studentId} />
-      </Collapse>
-    </Paper>
+function ListSkeleton() {
+  return (
+    <Stack spacing={1.5} aria-hidden>
+      {[0, 1].map(i => <Skeleton key={i} variant="rounded" height={84} />)}
+    </Stack>
   )
 }
 
 function AdvisorDashboardContent() {
   const queryClient = useQueryClient()
+  const notify = useNotify()
   const [activeTab, setActiveTab] = useState(0)
   const [studentEmail, setStudentEmail] = useState('')
   const [selectedAppId, setSelectedAppId] = useState(null)
@@ -342,7 +333,7 @@ function AdvisorDashboardContent() {
   })
 
   // 2. Fetch Requests Count
-  const { data: requestsData = 0, isLoading: requestsLoading } = useQuery({
+  const { data: requestsData = 0 } = useQuery({
     queryKey: ['advisorrequests'],
     queryFn: () => api.get('/advisor/requests').then(r => r.data),
   })
@@ -361,9 +352,9 @@ function AdvisorDashboardContent() {
       queryClient.invalidateQueries({ queryKey: ['advisorstudents'] })
       queryClient.invalidateQueries({ queryKey: ['advisorrequests'] })
       setStudentEmail('')
-      alert('Supervision request sent successfully!')
+      notify('Supervision request sent. The student will appear once the request is accepted.')
     },
-    onError: (err) => alert(err.response?.data || 'Failed to add student.'),
+    onError: (err) => notify(apiErrorText(err, 'The request wasn’t sent. Check the email address and try again.'), 'error'),
   })
 
   // 5. Accept Supervision
@@ -372,22 +363,23 @@ function AdvisorDashboardContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['advisorstudents'] })
       queryClient.invalidateQueries({ queryKey: ['advisorrequests'] })
+      notify('Supervision accepted.')
     },
-    onError: () => alert('Failed to accept student.'),
+    onError: () => notify('Supervision wasn’t accepted. Try again.', 'error'),
   })
 
   // 6. Review Application
   const reviewMutation = useMutation({
     mutationFn: ({ id, approved, remark }) =>
       api.post(`/applications/${id}/review`, { approved, remark }),
-    onSuccess: () => {
+    onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['advisorpendingapplications'] })
       setRejectDialogOpen(false)
       setRejectRemark('')
       setSelectedAppId(null)
-      alert('Application reviewed successfully.')
+      notify(vars.approved ? 'Application approved and sent to TDHEP.' : 'Application rejected.')
     },
-    onError: (err) => alert(err.response?.data || 'Review failed.'),
+    onError: (err) => notify(apiErrorText(err, 'The review wasn’t saved. Try again.'), 'error'),
   })
 
   const toggleAppDetails = (appId) => {
@@ -398,34 +390,33 @@ function AdvisorDashboardContent() {
   }
 
   return (
-    <Box sx={{ px: 3, py: 4 }}>
+    <>
       <PageHeader
-        title="Advisor Dashboard"
-        subtitle="Manage supervised students and verify application files"
+        title="Supervised students"
+        subtitle="Accept supervision requests, check student documents and review applications."
       />
 
-      <Grid container spacing={3} sx={{ mb: 4 }}>
-        <Grid item xs={12} sm={4}>
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        <Grid size={{ xs: 6, md: 4 }}>
           <StatCard
-            label="Supervised Students"
+            label="Supervising"
             value={students.filter(s => s.advisorStatus === 'Accepted').length}
-            accentColor="#15803d"
             icon={SchoolIcon}
           />
         </Grid>
-        <Grid item xs={12} sm={4}>
+        <Grid size={{ xs: 6, md: 4 }}>
           <StatCard
-            label="Supervision Requests"
+            label="Supervision requests"
             value={reqCount}
-            accentColor="#d97706"
+            accentColor="warning.main"
             icon={PersonAddAlt1Icon}
           />
         </Grid>
-        <Grid item xs={12} sm={4}>
+        <Grid size={{ xs: 12, md: 4 }}>
           <StatCard
-            label="Pending Advisor Review"
+            label="Applications to review"
             value={pendingApplications.length}
-            accentColor="#2563eb"
+            accentColor="info.main"
             icon={HourglassEmptyIcon}
           />
         </Grid>
@@ -434,81 +425,57 @@ function AdvisorDashboardContent() {
       <Tabs
         value={activeTab}
         onChange={(e, val) => setActiveTab(val)}
-        TabIndicatorProps={{
-          style: {
-            backgroundColor: '#15803d',
-          }
-        }}
-        sx={{
-          mb: 4,
-          borderBottom: 1,
-          borderColor: 'divider',
-          '& .MuiTab-root': {
-            textTransform: 'none',
-            fontWeight: 700,
-            fontSize: '14px',
-          },
-          '& .Mui-selected': {
-            color: '#15803d !important',
-          }
-        }}
+        sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
-        <Tab label="MY STUDENTS" />
-        <Tab label={`PENDING APPLICATIONS (${pendingApplications.length})`} />
+        <Tab label="My students" id="advisor-tab-0" aria-controls="advisor-panel-0" />
+        <Tab label={`Applications to review (${pendingApplications.length})`} id="advisor-tab-1" aria-controls="advisor-panel-1" />
       </Tabs>
 
       {activeTab === 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {/* Supervise a New Student - Card + CardContent */}
-          <Card>
-            <CardContent sx={{ p: 3 }}>
-              <Typography fontWeight={700} fontSize={16} mb={0.5}>
-                Supervise a New Student
+        <Stack spacing={3} role="tabpanel" id="advisor-panel-0" aria-labelledby="advisor-tab-0">
+          <Card component="section" aria-labelledby="add-student-heading">
+            <CardContent>
+              <SectionTitle sx={{ mb: 0.25 }}><span id="add-student-heading">Add a student</span></SectionTitle>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                Enter the student’s email to send them a supervision request.
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-                Link a student under your academic supervision by searching their email address.
-              </Typography>
-              <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" gap={1.5}>
+              <Box
+                component="form"
+                onSubmit={(e) => { e.preventDefault(); if (studentEmail.trim()) addStudentMutation.mutate(studentEmail) }}
+                sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}
+              >
                 <TextField
-                  size="small"
-                  label="Student Email Address"
-                  placeholder="Student Email Address"
+                  label="Student email"
+                  type="email"
                   value={studentEmail}
                   onChange={(e) => setStudentEmail(e.target.value)}
-                  sx={{ flex: 1, minWidth: '240px' }}
+                  sx={{ flex: '1 1 260px' }}
                 />
                 <Button
+                  type="submit"
                   variant="contained"
-                  color="success"
-                  onClick={() => addStudentMutation.mutate(studentEmail)}
-                  disabled={addStudentMutation.isPending || !studentEmail.trim()}
+                  loading={addStudentMutation.isPending}
+                  disabled={!studentEmail.trim()}
                   startIcon={<PersonAddAlt1Icon />}
-                  sx={{
-                    px: 3,
-                    py: 1,
-                    textTransform: 'none',
-                    fontWeight: 600
-                  }}
                 >
-                  Add Student
+                  Send request
                 </Button>
-              </Stack>
+              </Box>
             </CardContent>
           </Card>
 
-          {/* Supervised Student List */}
-          <Box>
-            <Typography variant="h6" fontWeight={700} mb={2}>
-              Supervised Student List
-            </Typography>
+          <Box component="section">
+            <SectionTitle sx={{ mb: 1.5 }}>Students ({students.length})</SectionTitle>
             {studentsLoading ? (
-              <CircularProgress size={28} />
+              <ListSkeleton />
             ) : students.length === 0 ? (
-              <Alert severity="info" sx={{ borderRadius: 2 }}>
-                You are not supervising any students yet.
-              </Alert>
+              <EmptyState
+                icon={GroupsOutlinedIcon}
+                title="You aren’t supervising anyone yet"
+                description="Add a student by email above. They appear here once the request is sent."
+              />
             ) : (
-              <Box>
+              <Stack spacing={1.5}>
                 {students.map((student) => (
                   <StudentCard
                     key={student.studentId}
@@ -517,185 +484,137 @@ function AdvisorDashboardContent() {
                     acceptMutation={acceptSupervisionMutation}
                   />
                 ))}
-              </Box>
+              </Stack>
             )}
           </Box>
-        </Box>
+        </Stack>
       )}
 
       {activeTab === 1 && (
-        <Box>
-          <Typography variant="h6" fontWeight={700} mb={2.5}>
-            Applications Awaiting Review
-          </Typography>
+        <Box role="tabpanel" id="advisor-panel-1" aria-labelledby="advisor-tab-1">
           {appsLoading ? (
-            <CircularProgress size={28} />
+            <ListSkeleton />
           ) : pendingApplications.length === 0 ? (
-            <Alert severity="info" sx={{ borderRadius: 2 }}>
-              No pending applications to review.
-            </Alert>
+            <EmptyState
+              icon={InboxOutlinedIcon}
+              title="Nothing to review"
+              description="Long-term applications from your students appear here before they go to TDHEP."
+            />
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Stack spacing={2}>
               {pendingApplications.map((app) => {
-                const initials = app.studentName ? app.studentName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : ''
+                const open = Boolean(expandedApps[app.id])
                 return (
-                  <Paper key={app.id} variant="outlined" sx={{ p: 2.5, borderRadius: 2, mb: 2 }}>
-                    <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', mb: 2, flexWrap: 'wrap' }}>
-                      <Avatar sx={{ bgcolor: 'warning.light', color: 'warning.contrastText', fontWeight: 700 }}>{initials}</Avatar>
-                      <Box sx={{ flex: 1 }}>
-                        <Typography fontWeight={700} fontSize={15}>{app.studentName}</Typography>
-                        <Typography variant="caption" color="text.secondary" display="block">{app.studentEmail}</Typography>
-                        
-                        <Grid container spacing={2} sx={{ mt: 2 }}>
-                          <Grid item xs={12} sm={4}>
-                            <Typography variant="body2" color="text.secondary"><b>Program:</b> {app.programName}</Typography>
-                          </Grid>
-                          <Grid item xs={12} sm={4}>
-                            <Typography variant="body2" color="text.secondary"><b>Destination:</b> {app.destinationCountry}</Typography>
-                          </Grid>
-                          <Grid item xs={12} sm={4}>
-                            <Typography variant="body2" color="text.secondary"><b>Submitted:</b> {new Date(app.submittedAt).toLocaleDateString()}</Typography>
-                          </Grid>
-                        </Grid>
+                  <Card component="article" key={app.id}>
+                    <CardContent>
+                      <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                        <Box sx={{ flex: 1, minWidth: 220 }}>
+                          <Typography sx={{ fontWeight: 600 }}>{app.studentName}</Typography>
+                          <Typography variant="body2" color="text.secondary">{app.studentEmail}</Typography>
+                        </Box>
+                        <StatusBadge status="Pending_AcademicAdvisor" />
                       </Box>
-                      <Chip label="Pending Advisor" color="warning" size="small" sx={{ fontWeight: 700 }} />
-                    </Box>
 
-                    <Divider sx={{ my: 2 }} />
-                    
-                    <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" gap={1.5}>
-                      <Button
-                        variant="contained"
-                        color="success"
-                        onClick={() => reviewMutation.mutate({ id: app.id, approved: true, remark: '' })}
-                        disabled={reviewMutation.isPending}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        variant="contained"
-                        color="error"
-                        onClick={() => {
-                          setSelectedAppId(app.id);
-                          setRejectDialogOpen(true);
+                      <Box
+                        component="dl"
+                        sx={{
+                          m: 0, mt: 2, display: 'grid', gap: 1.5,
+                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+                          '& dt': { fontSize: 12.5, color: tokens.inkMuted }, '& dd': { m: 0, fontSize: 14 },
                         }}
-                        disabled={reviewMutation.isPending}
                       >
-                        Reject
-                      </Button>
-                      <Button
-                        variant="outlined"
-                        onClick={() => toggleAppDetails(app.id)}
-                        sx={{ ml: 'auto' }}
-                      >
-                        {expandedApps[app.id] ? 'Hide Student OCR Details' : 'Show Student OCR Details'}
-                      </Button>
-                    </Stack>
-
-                    <Collapse in={Boolean(expandedApps[app.id])} sx={{ mt: 2 }}>
-                      <Divider sx={{ my: 2 }} />
-                      <Typography variant="subtitle2" fontWeight={700} mb={2}>Student OCR Profile Details</Typography>
-                      
-                      <Grid container spacing={3}>
-                        {app.studentPassportOcrData && (
-                          <Grid item xs={12} md={6}>
-                            <Typography variant="body2" fontWeight={700} color="primary" mb={1}>PASSPORT OCR INFO</Typography>
-                            <PassportOcrTable ocrData={app.studentPassportOcrData} />
-                          </Grid>
-                        )}
-                        {app.studentTranscriptOcrData && (
-                          <Grid item xs={12} md={6}>
-                            <Typography variant="body2" fontWeight={700} color="primary" mb={1}>TRANSCRIPT OCR INFO</Typography>
-                            <TranscriptOcrTable ocrData={app.studentTranscriptOcrData} />
-                          </Grid>
-                        )}
-                      </Grid>
-                    </Collapse>
-
-                    <Divider sx={{ my: 2 }} />
-                    
-                    <Typography variant="subtitle2" fontWeight={700} mb={1.5}>Approval History Logs</Typography>
-                    {app.approvalLogs && app.approvalLogs.length > 0 ? (
-                      <Box sx={{ display: 'grid', gap: 1 }}>
-                        {app.approvalLogs.map((log) => {
-                          const logInitials = log.actorName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
-                          return (
-                            <Paper
-                              key={log.id}
-                              variant="outlined"
-                              sx={{
-                                p: 1.5,
-                                borderLeft: '3px solid',
-                                borderColor: log.toStatus === 'Approved' ? 'success.main'
-                                           : log.toStatus === 'Rejected' ? 'error.main' : 'primary.main',
-                                bgcolor: 'action.hover'
-                              }}
-                            >
-                              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                                <Stack direction="row" spacing={1} alignItems="center">
-                                  <Avatar sx={{ width: 24, height: 24, fontSize: 10, bgcolor: 'primary.light', color: 'primary.contrastText' }}>{logInitials}</Avatar>
-                                  <Typography variant="subtitle2" sx={{ fontSize: 12, fontWeight: 700 }}>{log.actorName}</Typography>
-                                  <Chip label={log.actorRole} size="small" variant="outlined" sx={{ height: 18, fontSize: 9, fontWeight: 600 }} />
-                                </Stack>
-                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
-                                  {new Date(log.timestamp).toLocaleString()}
-                                </Typography>
-                              </Box>
-                              <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 600 }} mb={0.5}>
-                                {log.fromStatus} → {log.toStatus}
-                              </Typography>
-                              {log.remark && (
-                                <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', fontSize: 11.5 }}>
-                                  "{log.remark}"
-                                </Typography>
-                              )}
-                            </Paper>
-                          );
-                        })}
+                        <div><dt>Program</dt><dd>{app.programName}</dd></div>
+                        <div><dt>Destination</dt><dd>{app.destinationCountry}</dd></div>
+                        <div><dt>Submitted</dt><dd>{formatDate(app.submittedAt)}</dd></div>
                       </Box>
-                    ) : (
-                      <Typography variant="caption" color="text.secondary">No approval history found.</Typography>
-                    )}
-                  </Paper>
+
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 2.5, flexWrap: 'wrap', rowGap: 1 }}>
+                        <Button
+                          variant="contained"
+                          onClick={() => reviewMutation.mutate({ id: app.id, approved: true, remark: '' })}
+                          loading={reviewMutation.isPending && reviewMutation.variables?.id === app.id && reviewMutation.variables?.approved}
+                          disabled={reviewMutation.isPending}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          variant="outlined"
+                          color="error"
+                          onClick={() => {
+                            setSelectedAppId(app.id);
+                            setRejectDialogOpen(true);
+                          }}
+                          disabled={reviewMutation.isPending}
+                        >
+                          Reject
+                        </Button>
+                        <Button
+                          color="inherit"
+                          onClick={() => toggleAppDetails(app.id)}
+                          aria-expanded={open}
+                          sx={{ ml: { sm: 'auto !important' } }}
+                        >
+                          {open ? 'Hide document details' : 'Show document details'}
+                        </Button>
+                      </Stack>
+
+                      <Collapse in={open} unmountOnExit>
+                        <Divider sx={{ my: 2.5 }} />
+                        <SectionTitle sx={{ fontSize: 14, mb: 1.5 }}>Details read from uploaded documents</SectionTitle>
+                        {!app.studentPassportOcrData && !app.studentTranscriptOcrData && (
+                          <Typography variant="body2" color="text.secondary">No passport or transcript details available.</Typography>
+                        )}
+                        <Grid container spacing={3}>
+                          {app.studentPassportOcrData && (
+                            <Grid size={{ xs: 12, md: 6 }}>
+                              <Typography variant="body2" sx={{ fontWeight: 500, color: tokens.inkMuted, mb: 0.75 }}>Passport</Typography>
+                              <PassportOcrTable ocrData={app.studentPassportOcrData} />
+                            </Grid>
+                          )}
+                          {app.studentTranscriptOcrData && (
+                            <Grid size={{ xs: 12, md: 6 }}>
+                              <Typography variant="body2" sx={{ fontWeight: 500, color: tokens.inkMuted, mb: 0.75 }}>Transcript</Typography>
+                              <TranscriptOcrTable ocrData={app.studentTranscriptOcrData} />
+                            </Grid>
+                          )}
+                        </Grid>
+                      </Collapse>
+
+                      <Divider sx={{ my: 2.5 }} />
+                      <Typography variant="body2" sx={{ fontWeight: 500, mb: 1 }}>Approval history</Typography>
+                      <ApprovalLogList logs={app.approvalLogs} />
+                    </CardContent>
+                  </Card>
                 )
               })}
-            </Box>
+            </Stack>
           )}
         </Box>
       )}
 
-      {/* Reject Application Dialog */}
-      <Dialog open={rejectDialogOpen} onClose={() => setRejectDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Reject Mobility Application</DialogTitle>
-        <DialogContent dividers>
-          <DialogContentText mb={2} fontSize={13}>
-            Please provide a descriptive remark explaining why this mobility application is being rejected. This will be emailed to the student.
-          </DialogContentText>
-          <TextField
-            fullWidth
-            multiline
-            rows={3}
-            label="Rejection Remark"
-            placeholder="Matric number mismatch, or missing valid files..."
-            value={rejectRemark}
-            onChange={(e) => setRejectRemark(e.target.value)}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={() => setRejectDialogOpen(false)} color="inherit">
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={() => reviewMutation.mutate({ id: selectedAppId, approved: false, remark: rejectRemark })}
-            disabled={reviewMutation.isPending}
-          >
-            {reviewMutation.isPending ? 'Rejecting...' : 'Reject Application'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+      <ConfirmDialog
+        open={rejectDialogOpen}
+        title="Reject this application?"
+        description="The student is emailed your reason, so say what they need to fix."
+        confirmLabel="Reject application"
+        destructive
+        loading={reviewMutation.isPending}
+        onClose={() => setRejectDialogOpen(false)}
+        onConfirm={() => reviewMutation.mutate({ id: selectedAppId, approved: false, remark: rejectRemark })}
+      >
+        <TextField
+          fullWidth
+          multiline
+          minRows={3}
+          autoFocus
+          label="Reason for rejection"
+          placeholder="For example: the matric number on the transcript doesn’t match the profile."
+          value={rejectRemark}
+          onChange={(e) => setRejectRemark(e.target.value)}
+          sx={{ mt: 2 }}
+        />
+      </ConfirmDialog>
+    </>
   )
 }
 

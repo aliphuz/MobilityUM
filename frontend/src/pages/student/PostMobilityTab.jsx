@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Paper, Skeleton, Stack, Typography } from '@mui/material';
 import DescriptionIcon from '@mui/icons-material/Description';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -67,24 +67,24 @@ export default function PostMobilityTab({ programId, assignedRole }) {
         </Alert>
       ) : (
         <Paper variant="outlined" sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Typography variant="h6" fontWeight={700}>Final Group Experience Report</Typography>
+          <Typography variant="h6" component="h2">Final Group Experience Report</Typography>
           {fileError && <Alert severity="error">{fileError}</Alert>}
           {successMessage && <Alert severity="success">{successMessage}</Alert>}
 
           <Box
             component="label"
             sx={{
-              border: '2px dashed #cbd5e1',
-              borderRadius: 2,
+              border: '2px dashed #cfd5de',
+              borderRadius: '8px',
               p: 3,
               textAlign: 'center',
-              bgcolor: '#f8fafc',
+              bgcolor: 'background.default',
               cursor: 'pointer',
-              '&:hover': { borderColor: '#1e40af', bgcolor: '#f1f5f9' },
+              '&:hover': { borderColor: 'primary.main', bgcolor: 'background.default' },
             }}
           >
-            <DescriptionIcon sx={{ fontSize: 44, color: '#64748b', mb: 1 }} />
-            <Typography fontWeight={700}>{file?.name || 'Select Final Group Experience Report PDF'}</Typography>
+            <DescriptionIcon sx={{ fontSize: 44, color: 'text.secondary', mb: 1 }} />
+            <Typography fontWeight={600}>{file?.name || 'Select Final Group Experience Report PDF'}</Typography>
             <Typography variant="caption" color="text.secondary" display="block">
               PDF only • Maximum file size 50 MB
             </Typography>
@@ -103,9 +103,9 @@ export default function PostMobilityTab({ programId, assignedRole }) {
       )}
 
       <Paper variant="outlined" sx={{ p: 3 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
           <Box>
-            <Typography variant="h6" fontWeight={700}>Submitted Group Report</Typography>
+            <Typography variant="h6" component="h2">Submitted Group Report</Typography>
             {report?.hasReport && (
               <Typography variant="body2" color="text.secondary">
                 Submitted {report.submittedAt ? new Date(report.submittedAt).toLocaleString() : ''}
@@ -113,7 +113,7 @@ export default function PostMobilityTab({ programId, assignedRole }) {
             )}
           </Box>
           {isLoading ? (
-            <CircularProgress size={24} />
+            <Skeleton width={180} height={36} />
           ) : isError ? (
             <Alert severity="error">Could not load the group report.</Alert>
           ) : report?.reportPdfBlobUrl ? (

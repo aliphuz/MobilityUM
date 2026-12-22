@@ -1,30 +1,31 @@
 import { Table, TableBody, TableCell, TableContainer, TableRow, Paper } from '@mui/material'
+import { tokens } from '../theme'
+
+const formatDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 export default function PassportOcrTable({ ocrData }) {
   if (!ocrData) return null
 
   const rows = [
-    { label: 'First Name', value: ocrData.firstName },
-    { label: 'Last Name', value: ocrData.lastName },
-    { label: 'Document No.', value: ocrData.documentNumber },
-    { label: 'Date of Birth', value: ocrData.dateOfBirth ? new Date(ocrData.dateOfBirth).toLocaleDateString() : '' },
-    { label: 'Expiry Date', value: ocrData.expiryDate ? new Date(ocrData.expiryDate).toLocaleDateString() : '' },
+    { label: 'First name', value: ocrData.firstName },
+    { label: 'Last name', value: ocrData.lastName },
+    { label: 'Document no.', value: ocrData.documentNumber },
+    { label: 'Date of birth', value: formatDate(ocrData.dateOfBirth) },
+    { label: 'Expiry date', value: formatDate(ocrData.expiryDate) },
     { label: 'Country', value: ocrData.nationality },
-    { label: 'Sex', value: ocrData.sex }
+    { label: 'Sex', value: ocrData.sex },
   ]
 
   return (
-    <TableContainer component={Paper} variant="outlined" sx={{ mt: 1.5, background: '#f8fafc' }}>
+    <TableContainer component={Paper} variant="outlined">
       <Table size="small">
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.label}>
-              <TableCell sx={{ color: 'text.secondary', fontWeight: 500, borderBottom: '1px solid #e2e8f0', py: 1 }}>
+              <TableCell component="th" scope="row" sx={{ color: tokens.inkMuted, width: '42%' }}>
                 {row.label}
               </TableCell>
-              <TableCell sx={{ color: '#0f172a', fontWeight: 700, borderBottom: '1px solid #e2e8f0', py: 1 }}>
-                {row.value || 'N/A'}
-              </TableCell>
+              <TableCell sx={{ fontWeight: 500 }}>{row.value || '—'}</TableCell>
             </TableRow>
           ))}
         </TableBody>
