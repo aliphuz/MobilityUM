@@ -103,11 +103,22 @@ namespace Backend.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<double?>("DistanceFromVenueMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("IsOutOfBounds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision");
 
                     b.Property<double?>("Longitude")
                         .HasColumnType("double precision");
+
+                    b.Property<Guid?>("MatchedSlotId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("StatusNote")
                         .HasColumnType("text");
@@ -115,9 +126,18 @@ namespace Backend.Migrations
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("TriggerType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("MANUAL");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ApplicationId");
+
+                    b.HasIndex("MatchedSlotId");
 
                     b.ToTable("DailyCheckIns");
                 });
@@ -262,6 +282,58 @@ namespace Backend.Migrations
                     b.HasIndex("UploadedByStudentId");
 
                     b.ToTable("ProgramGroupReports");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProgramTentativeSlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActivityTitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<bool>("IsConfirmed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("ProgramId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RadiusMeters")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1000);
+
+                    b.Property<DateOnly>("SlotDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("VenueName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramId", "SlotDate", "StartTime");
+
+                    b.ToTable("ProgramTentativeSlots");
                 });
 
             modelBuilder.Entity("Domain.Entities.StudentChecklist", b =>
@@ -473,7 +545,14 @@ namespace Backend.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Domain.Entities.ProgramTentativeSlot", "MatchedSlot")
+                        .WithMany()
+                        .HasForeignKey("MatchedSlotId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Application");
+
+                    b.Navigation("MatchedSlot");
                 });
 
             modelBuilder.Entity("Domain.Entities.HonorariumClaim", b =>
@@ -532,6 +611,17 @@ namespace Backend.Migrations
                     b.Navigation("UploadedByStudent");
                 });
 
+            modelBuilder.Entity("Domain.Entities.ProgramTentativeSlot", b =>
+                {
+                    b.HasOne("Domain.Entities.MobilityProgram", "Program")
+                        .WithMany("TentativeSlots")
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Program");
+                });
+
             modelBuilder.Entity("Domain.Entities.StudentChecklist", b =>
                 {
                     b.HasOne("Domain.Entities.MobilityApplication", "Application")
@@ -572,6 +662,8 @@ namespace Backend.Migrations
                     b.Navigation("Applications");
 
                     b.Navigation("GroupReports");
+
+                    b.Navigation("TentativeSlots");
                 });
 
             modelBuilder.Entity("Domain.Entities.User", b =>

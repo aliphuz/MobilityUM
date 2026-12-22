@@ -16,4 +16,5 @@ public class MobilityProgram
 
     public ICollection<MobilityApplication> Applications { get; set; } = new List<MobilityApplication>();
     public ICollection<ProgramGroupReport> GroupReports { get; set; } = new List<ProgramGroupReport>();
+    public ICollection<ProgramTentativeSlot> TentativeSlots { get; set; } = new List<ProgramTentativeSlot>();
 }

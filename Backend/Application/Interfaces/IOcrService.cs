@@ -21,4 +21,5 @@ public interface IOcrService
     Task<PassportOcrResultDto> AnalyzePassportAsync(Stream fileStream);
     Task<OcrResult> ExtractPassportDataAsync(Stream fileStream, string contentType);
     Task<(TranscriptOcrResultDto parsed, string rawJson)> AnalyzeTranscriptAsync(Stream stream);
+    Task<IReadOnlyList<string>> ExtractLayoutLinesAsync(Stream fileStream, string? fileName = null);
 }

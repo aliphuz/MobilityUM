@@ -100,6 +100,9 @@ public class CreateCheckInDto
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string? StatusNote { get; set; }
+    public string? TriggerType { get; set; }
+    public DateOnly? LocalDate { get; set; }
+    public TimeOnly? LocalTime { get; set; }
 }
 
 public class DailyCheckInDto
@@ -114,6 +117,13 @@ public class DailyCheckInDto
     public double? Longitude { get; set; }
     public string? StatusNote { get; set; }
     public DateTime Timestamp { get; set; }
+
+    public bool IsOutOfBounds { get; set; }
+    public double? DistanceFromVenueMeters { get; set; }
+    public Guid? MatchedSlotId { get; set; }
+    public string? ExpectedVenueName { get; set; }
+    public int? AllowedRadiusMeters { get; set; }
+    public string TriggerType { get; set; } = "MANUAL";
 }
 
 // Post-Mobility Group Report DTOs

@@ -38,8 +38,20 @@ public class OcrService : IOcrService
         @"\bCGPA\s*[:\s]*?(?<value>[0-4]\.\d{2})\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private readonly DocumentAnalysisClient _client;
-    private readonly ILogger<OcrService> _logger;
+    private readonly DocumentAnalysisClient? _client;
+    private readonly ILogger<OcrService>? _logger;
+
+    public OcrService()
+    {
+        _client = null;
+        _logger = null;
+    }
+
+    public OcrService(DocumentAnalysisClient client, ILogger<OcrService> logger)
+    {
+        _client = client;
+        _logger = logger;
+    }
 
     public OcrService(IConfiguration config, ILogger<OcrService> logger)
     {
@@ -61,6 +73,9 @@ public class OcrService : IOcrService
 
     public async Task<PassportOcrResultDto> AnalyzePassportAsync(Stream fileStream)
     {
+        if (_client == null)
+            throw new InvalidOperationException("Azure Document Intelligence client is not initialized.");
+
         var parsed = new PassportOcrResultDto();
 
         try
@@ -79,52 +94,22 @@ public class OcrService : IOcrService
 
             var firstNameField = document is null ? null : GetField(document, "FirstName");
             var lastNameField = document is null ? null : GetField(document, "LastName");
-            var mrzLines = result.Pages
+            var lines = result.Pages
                 .SelectMany(page => page.Lines)
-                .Select(line => Regex.Replace(line.Content, @"\s+", string.Empty).ToUpperInvariant())
+                .Select(line => line.Content)
                 .ToList();
-            var mrzName = mrzLines
-                .Select(line => PassportMrzNamePattern.Match(line))
-                .FirstOrDefault(match => match.Success)?
-                .Groups["name"].Value;
-            var mrzData = ParseMrzData(mrzLines);
-            var mrzNumber = mrzLines
-                .Select(line => PassportMrzNumberPattern.Match(line))
-                .FirstOrDefault(match => match.Success)?
-                .Groups["number"].Value;
 
-            var fullName = CombineNameFields(firstNameField, lastNameField);
-            fullName = NormalizePassportName(fullName) ?? NormalizePassportName(mrzName);
-            SplitPassportName(fullName, out var firstName, out var lastName);
-            parsed.FirstName = firstName;
-            parsed.LastName = lastName;
-
-            parsed.DocumentNumber = FirstNonEmpty(
+            parsed = ParsePassportLines(
+                lines,
+                firstNameField,
+                lastNameField,
                 document is null ? null : GetField(document, "DocumentNumber"),
-                mrzNumber?.TrimEnd('<'));
+                document is null ? null : GetField(document, "DateOfBirth"),
+                document is null ? null : GetField(document, "DateOfExpiration"),
+                document is null ? null : GetField(document, "CountryRegion"),
+                document is null ? null : GetField(document, "Sex"));
 
-            parsed.DateOfBirth = ParsePassportDate(
-                document is null ? null : GetField(document, "DateOfBirth"))
-                ?? ParseMrzDate(mrzData?.Groups["dob"].Value);
-            parsed.ExpiryDate = ParsePassportDate(
-                document is null ? null : GetField(document, "DateOfExpiration"))
-                ?? ParseMrzDate(mrzData?.Groups["expiry"].Value);
-
-            var countryField = document is null ? null : GetField(document, "CountryRegion");
-            parsed.Country = NormalizeCountry(
-                FirstNonEmpty(countryField, mrzData?.Groups["country"].Value));
-            parsed.Nationality = parsed.Country;
-            parsed.Sex = NormalizeSex(
-                document is null ? null : GetField(document, "Sex"))
-                ?? NormalizeSex(mrzData?.Groups["sex"].Value);
-
-            parsed.IsSuccess = parsed.FirstName is not null
-                || parsed.LastName is not null
-                || parsed.DocumentNumber is not null;
-            if (!parsed.IsSuccess)
-                parsed.ErrorMessage = "No passport fields could be extracted.";
-
-            _logger.LogInformation(
+            _logger?.LogInformation(
                 "Passport OCR completed. Success: {IsSuccess}",
                 parsed.IsSuccess);
         }
@@ -132,7 +117,7 @@ public class OcrService : IOcrService
         {
             parsed.IsSuccess = false;
             parsed.ErrorMessage = exception.InnerException?.Message ?? exception.Message;
-            _logger.LogError(exception, "OCR Execution Failed");
+            _logger?.LogError(exception, "OCR Execution Failed");
         }
 
         return parsed;
@@ -162,6 +147,9 @@ public class OcrService : IOcrService
     public async Task<(TranscriptOcrResultDto parsed, string rawJson)> AnalyzeTranscriptAsync(
         Stream stream)
     {
+        if (_client == null)
+            throw new InvalidOperationException("Azure Document Intelligence client is not initialized.");
+
         var parsed = new TranscriptOcrResultDto();
 
         try
@@ -180,63 +168,9 @@ public class OcrService : IOcrService
                 .Select(line => line.Content)
                 .ToList();
             var text = string.Join(" ", lines);
-            var semesterMatches = SemesterHeaderPattern.Matches(text);
+            parsed = ParseTranscriptText(text);
 
-            var latestSemester = semesterMatches
-                .Select(match => new
-                {
-                    Match = match,
-                    StartYear = int.Parse(
-                        match.Groups["session"].Value[..4],
-                        CultureInfo.InvariantCulture),
-                    EndYear = int.Parse(
-                        match.Groups["session"].Value[5..],
-                        CultureInfo.InvariantCulture),
-                    Semester = int.Parse(
-                        match.Groups["semester"].Value,
-                        CultureInfo.InvariantCulture)
-                })
-                .OrderByDescending(item => item.StartYear)
-                .ThenByDescending(item => item.EndYear)
-                .ThenByDescending(item => item.Semester)
-                .FirstOrDefault();
-
-            if (latestSemester is null)
-            {
-                parsed.ErrorMessage = "No semester result block could be extracted.";
-                _logger.LogWarning("Transcript OCR found no semester result headers.");
-            }
-            else
-            {
-                var match = latestSemester.Match;
-                var blockStart = match.Index;
-                var nextBlockIndex = semesterMatches
-                    .Cast<Match>()
-                    .Where(next => next.Index > blockStart)
-                    .Select(next => next.Index)
-                    .DefaultIfEmpty(text.Length)
-                    .Min();
-                var block = text[blockStart..nextBlockIndex];
-
-                parsed.Semester = match.Groups["semester"].Value;
-                parsed.AcademicSession = match.Groups["session"].Value;
-                parsed.Year = parsed.AcademicSession;
-
-                if (TryParseScore(GpaPattern.Match(block), out var gpa))
-                    parsed.GPA = gpa;
-                if (TryParseScore(CgpaPattern.Match(block), out var cgpa))
-                    parsed.CGPA = cgpa;
-
-                parsed.Semesters.Add(new TranscriptSemesterDto
-                {
-                    Year = parsed.AcademicSession,
-                    Semester = parsed.Semester,
-                    GPA = parsed.GPA
-                });
-                parsed.IsSuccess = true;
-            }
-
-            _logger.LogInformation(
+            _logger?.LogInformation(
                 "Transcript OCR completed. Success: {IsSuccess}, Session: {AcademicSession}, Semester: {Semester}",
                 parsed.IsSuccess,
                 parsed.AcademicSession,
@@ -246,10 +180,195 @@ public class OcrService : IOcrService
         {
             parsed.IsSuccess = false;
             parsed.ErrorMessage = exception.InnerException?.Message ?? exception.Message;
-            _logger.LogError(exception, "OCR Execution Failed");
+            _logger?.LogError(exception, "OCR Execution Failed");
         }
 
         return (parsed, JsonSerializer.Serialize(parsed));
+    }
+
+    public async Task<IReadOnlyList<string>> ExtractLayoutLinesAsync(
+        Stream fileStream,
+        string? fileName = null)
+    {
+        _ = fileName;
+        if (_client == null)
+            throw new InvalidOperationException("Azure Document Intelligence client is not initialized.");
+
+        if (fileStream.CanSeek)
+            fileStream.Position = 0;
+
+        var operation = await _client.AnalyzeDocumentAsync(
+            WaitUntil.Completed,
+            "prebuilt-layout",
+            fileStream);
+
+        var lines = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(operation.Value.Content))
+        {
+            foreach (var contentLine in operation.Value.Content.Split(
+                new[] { '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (seen.Add(contentLine))
+                    lines.Add(contentLine);
+            }
+        }
+
+        foreach (var page in operation.Value.Pages)
+        {
+            foreach (var line in page.Lines)
+            {
+                if (seen.Add(line.Content))
+                    lines.Add(line.Content);
+            }
+        }
+
+        foreach (var table in operation.Value.Tables)
+        {
+            var rows = table.Cells
+                .GroupBy(cell => cell.RowIndex)
+                .OrderBy(group => group.Key)
+                .Select(group => string.Join(
+                    " | ",
+                    group.OrderBy(cell => cell.ColumnIndex)
+                        .Select(cell => Regex.Replace(cell.Content ?? string.Empty, @"\s+", " ").Trim())
+                        .Where(content => !string.IsNullOrWhiteSpace(content))));
+
+            foreach (var row in rows)
+            {
+                if (seen.Add(row))
+                    lines.Add(row);
+            }
+        }
+
+        return lines;
+    }
+
+    public static TranscriptOcrResultDto ParseTranscriptText(string text)
+    {
+        var parsed = new TranscriptOcrResultDto();
+        var semesterMatches = SemesterHeaderPattern.Matches(text);
+
+        var latestSemester = semesterMatches
+            .Select(match => new
+            {
+                Match = match,
+                StartYear = int.Parse(
+                    match.Groups["session"].Value[..4],
+                    CultureInfo.InvariantCulture),
+                EndYear = int.Parse(
+                    match.Groups["session"].Value[5..],
+                    CultureInfo.InvariantCulture),
+                Semester = int.Parse(
+                    match.Groups["semester"].Value,
+                    CultureInfo.InvariantCulture)
+            })
+            .OrderByDescending(item => item.StartYear)
+            .ThenByDescending(item => item.EndYear)
+            .ThenByDescending(item => item.Semester)
+            .FirstOrDefault();
+
+        if (latestSemester is null)
+        {
+            parsed.ErrorMessage = "No semester result block could be extracted.";
+        }
+        else
+        {
+            var match = latestSemester.Match;
+            var blockStart = match.Index;
+            var nextBlockIndex = semesterMatches
+                .Cast<Match>()
+                .Where(next => next.Index > blockStart)
+                .Select(next => next.Index)
+                .DefaultIfEmpty(text.Length)
+                .Min();
+            var block = text[blockStart..nextBlockIndex];
+
+            parsed.Semester = match.Groups["semester"].Value;
+            parsed.AcademicSession = match.Groups["session"].Value;
+            parsed.Year = parsed.AcademicSession;
+
+            if (TryParseScore(GpaPattern.Match(block), out var gpa))
+                parsed.GPA = gpa;
+            if (TryParseScore(CgpaPattern.Match(block), out var cgpa))
+                parsed.CGPA = cgpa;
+
+            parsed.Semesters.Add(new TranscriptSemesterDto
+            {
+                Year = parsed.AcademicSession,
+                Semester = parsed.Semester,
+                GPA = parsed.GPA
+            });
+            parsed.IsSuccess = true;
+        }
+
+        return parsed;
+    }
+
+    public static (string? FirstName, string? LastName) SplitMalaysianName(string? fullName)
+    {
+        SplitPassportName(fullName, out var firstName, out var lastName);
+        return (firstName, lastName);
+    }
+
+    public static string? NormalizePassportSex(string? sex) => NormalizeSex(sex);
+    public static string? ParsePassportDateValue(string? value) => ParsePassportDate(value);
+    public static string? ParseMrzDateValue(string? value, bool isExpiry = false) => ParseMrzDate(value, isExpiry);
+
+    public static PassportOcrResultDto ParsePassportLines(
+        IReadOnlyCollection<string> lines,
+        string? docFirstName = null,
+        string? docLastName = null,
+        string? docNumber = null,
+        string? docDob = null,
+        string? docExpiry = null,
+        string? docCountry = null,
+        string? docSex = null)
+    {
+        var parsed = new PassportOcrResultDto();
+        var mrzLines = lines
+            .Select(line => Regex.Replace(line, @"\s+", string.Empty).ToUpperInvariant())
+            .ToList();
+        var mrzName = mrzLines
+            .Select(line => PassportMrzNamePattern.Match(line))
+            .FirstOrDefault(match => match.Success)?
+            .Groups["name"].Value;
+        var mrzData = ParseMrzData(mrzLines);
+        var mrzNumber = mrzLines
+            .Select(line => PassportMrzNumberPattern.Match(line))
+            .FirstOrDefault(match => match.Success)?
+            .Groups["number"].Value;
+
+        var fullName = CombineNameFields(docFirstName, docLastName);
+        fullName = NormalizePassportName(fullName) ?? NormalizePassportName(mrzName);
+        SplitPassportName(fullName, out var firstName, out var lastName);
+        parsed.FirstName = firstName;
+        parsed.LastName = lastName;
+
+        parsed.DocumentNumber = FirstNonEmpty(
+            docNumber,
+            mrzNumber?.TrimEnd('<'));
+
+        parsed.DateOfBirth = ParsePassportDate(docDob)
+            ?? ParseMrzDate(mrzData?.Groups["dob"].Value, isExpiry: false);
+        parsed.ExpiryDate = ParsePassportDate(docExpiry)
+            ?? ParseMrzDate(mrzData?.Groups["expiry"].Value, isExpiry: true);
+
+        parsed.Country = NormalizeCountry(
+            FirstNonEmpty(docCountry, mrzData?.Groups["country"].Value));
+        parsed.Nationality = parsed.Country;
+        parsed.Sex = NormalizeSex(docSex)
+            ?? NormalizeSex(mrzData?.Groups["sex"].Value);
+
+        parsed.IsSuccess = parsed.FirstName is not null
+            || parsed.LastName is not null
+            || parsed.DocumentNumber is not null;
+        if (!parsed.IsSuccess)
+            parsed.ErrorMessage = "No passport fields could be extracted.";
+
+        return parsed;
     }
 
     private static string? GetField(AnalyzedDocument document, string name)
@@ -344,7 +463,7 @@ public class OcrService : IOcrService
         return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    private static string? ParseMrzDate(string? value)
+    private static string? ParseMrzDate(string? value, bool isExpiry = false)
     {
         if (string.IsNullOrWhiteSpace(value) ||
             !DateTime.TryParseExact(
@@ -357,7 +476,7 @@ public class OcrService : IOcrService
             return null;
         }
 
-        if (date > DateTime.UtcNow.Date)
+        if (!isExpiry && date > DateTime.UtcNow.Date)
             date = date.AddYears(-100);
 
         return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

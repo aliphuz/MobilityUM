@@ -12,5 +12,11 @@ public class DailyCheckIn
     public string? StatusNote { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 
+    public bool IsOutOfBounds { get; set; } = false;
+    public double? DistanceFromVenueMeters { get; set; }
+    public Guid? MatchedSlotId { get; set; }
+    public string TriggerType { get; set; } = "MANUAL";
+
     public MobilityApplication Application { get; set; } = null!;
+    public ProgramTentativeSlot? MatchedSlot { get; set; }
 }

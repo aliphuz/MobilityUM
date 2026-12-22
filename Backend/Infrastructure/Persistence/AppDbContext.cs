@@ -17,6 +17,7 @@ public class AppDbContext : DbContext
     public DbSet<HonorariumClaim> HonorariumClaims => Set<HonorariumClaim>();
     public DbSet<ProgramGroupReport> ProgramGroupReports => Set<ProgramGroupReport>();
     public DbSet<DailyCheckIn> DailyCheckIns => Set<DailyCheckIn>();
+    public DbSet<ProgramTentativeSlot> ProgramTentativeSlots => Set<ProgramTentativeSlot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -93,6 +94,39 @@ public class AppDbContext : DbContext
             .WithMany(a => a.DailyCheckIns)
             .HasForeignKey(d => d.ApplicationId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<DailyCheckIn>()
+            .Property(d => d.IsOutOfBounds)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<DailyCheckIn>()
+            .Property(d => d.TriggerType)
+            .HasMaxLength(32)
+            .HasDefaultValue("MANUAL");
+
+        modelBuilder.Entity<DailyCheckIn>()
+            .HasOne(d => d.MatchedSlot)
+            .WithMany()
+            .HasForeignKey(d => d.MatchedSlotId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // Program Tentative Slots
+        modelBuilder.Entity<ProgramTentativeSlot>()
+            .HasOne(s => s.Program)
+            .WithMany(p => p.TentativeSlots)
+            .HasForeignKey(s => s.ProgramId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ProgramTentativeSlot>()
+            .Property(s => s.RadiusMeters)
+            .HasDefaultValue(1000);
+
+        modelBuilder.Entity<ProgramTentativeSlot>()
+            .Property(s => s.IsConfirmed)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<ProgramTentativeSlot>()
+            .HasIndex(s => new { s.ProgramId, s.SlotDate, s.StartTime });
 
         // Program Group Reports
         modelBuilder.Entity<ProgramGroupReport>()

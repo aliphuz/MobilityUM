@@ -3,6 +3,7 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Application.DTOs;
+using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -17,10 +18,12 @@ namespace API.Controllers;
 public class TrackingController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IGeofenceService _geofenceService;
 
-    public TrackingController(AppDbContext db)
+    public TrackingController(AppDbContext db, IGeofenceService geofenceService)
     {
         _db = db;
+        _geofenceService = geofenceService;
     }
 
     private Guid CurrentUserId => Guid.Parse(
@@ -35,12 +38,42 @@ public class TrackingController : ControllerBase
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.CurrentLocation))
             return BadRequest("Location is required for daily check-in.");
+        if (dto.Latitude.HasValue != dto.Longitude.HasValue)
+            return BadRequest("Latitude and longitude must both be provided or both be empty.");
+        if (dto.Latitude is double latitude &&
+            (!double.IsFinite(latitude) || latitude is < -90 or > 90))
+            return BadRequest("Latitude must be between -90 and 90.");
+        if (dto.Longitude is double longitude &&
+            (!double.IsFinite(longitude) || longitude is < -180 or > 180))
+            return BadRequest("Longitude must be between -180 and 180.");
+
+        var triggerType = string.IsNullOrWhiteSpace(dto.TriggerType)
+            ? "MANUAL"
+            : dto.TriggerType.Trim().ToUpperInvariant();
+        if (triggerType is not ("MANUAL" or "OUT_OF_BOUNDS_AUTO"))
+            return BadRequest("TriggerType must be MANUAL or OUT_OF_BOUNDS_AUTO.");
 
         var application = await _db.MobilityApplications
             .FirstOrDefaultAsync(a => a.Id == id && a.StudentId == CurrentUserId);
 
         if (application == null)
             return NotFound("Application not found or unauthorized.");
+
+        var now = DateTime.UtcNow;
+        var slotDate = dto.LocalDate ?? DateOnly.FromDateTime(now);
+        var slotTime = dto.LocalTime ?? TimeOnly.FromDateTime(now);
+        var confirmedSlots = await _db.ProgramTentativeSlots
+            .Where(s => s.ProgramId == application.ProgramId && s.IsConfirmed)
+            .ToListAsync();
+        var evaluation = _geofenceService.EvaluateCheckIn(
+            dto.Latitude,
+            dto.Longitude,
+            confirmedSlots,
+            slotDate,
+            slotTime);
+        if (triggerType == "OUT_OF_BOUNDS_AUTO" &&
+            (evaluation.MatchedSlot == null || !evaluation.IsOutOfBounds))
+            return BadRequest("Automatic out-of-bounds check-ins require an active slot and an out-of-bounds location.");
 
         var checkIn = new DailyCheckIn
         {
@@ -50,7 +83,11 @@ public class TrackingController : ControllerBase
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
             StatusNote = dto.StatusNote?.Trim(),
-            Timestamp = DateTime.UtcNow
+            Timestamp = now,
+            IsOutOfBounds = evaluation.IsOutOfBounds,
+            DistanceFromVenueMeters = evaluation.DistanceFromVenueMeters,
+            MatchedSlotId = evaluation.MatchedSlot?.Id,
+            TriggerType = triggerType
         };
 
         _db.DailyCheckIns.Add(checkIn);
@@ -65,7 +102,13 @@ public class TrackingController : ControllerBase
             Latitude = checkIn.Latitude,
             Longitude = checkIn.Longitude,
             StatusNote = checkIn.StatusNote,
-            Timestamp = checkIn.Timestamp
+            Timestamp = checkIn.Timestamp,
+            IsOutOfBounds = checkIn.IsOutOfBounds,
+            DistanceFromVenueMeters = checkIn.DistanceFromVenueMeters,
+            MatchedSlotId = checkIn.MatchedSlotId,
+            ExpectedVenueName = evaluation.MatchedSlot?.VenueName,
+            AllowedRadiusMeters = evaluation.MatchedSlot?.RadiusMeters,
+            TriggerType = checkIn.TriggerType
         });
     }
 
@@ -99,7 +142,13 @@ public class TrackingController : ControllerBase
                 Latitude = d.Latitude,
                 Longitude = d.Longitude,
                 StatusNote = d.StatusNote,
-                Timestamp = d.Timestamp
+                Timestamp = d.Timestamp,
+                IsOutOfBounds = d.IsOutOfBounds,
+                DistanceFromVenueMeters = d.DistanceFromVenueMeters,
+                MatchedSlotId = d.MatchedSlotId,
+                ExpectedVenueName = d.MatchedSlot != null ? d.MatchedSlot.VenueName : null,
+                AllowedRadiusMeters = d.MatchedSlot != null ? d.MatchedSlot.RadiusMeters : null,
+                TriggerType = d.TriggerType
             })
             .ToListAsync();
 
@@ -132,10 +181,43 @@ public class TrackingController : ControllerBase
                 Latitude = d.Latitude,
                 Longitude = d.Longitude,
                 StatusNote = d.StatusNote,
-                Timestamp = d.Timestamp
+                Timestamp = d.Timestamp,
+                IsOutOfBounds = d.IsOutOfBounds,
+                DistanceFromVenueMeters = d.DistanceFromVenueMeters,
+                MatchedSlotId = d.MatchedSlotId,
+                ExpectedVenueName = d.MatchedSlot != null ? d.MatchedSlot.VenueName : null,
+                AllowedRadiusMeters = d.MatchedSlot != null ? d.MatchedSlot.RadiusMeters : null,
+                TriggerType = d.TriggerType
             })
             .ToListAsync();
 
-        return Ok(checkIns);
+        var geofenceZones = await _db.ProgramTentativeSlots
+            .AsNoTracking()
+            .Where(s => s.ProgramId == programId && s.IsConfirmed)
+            .OrderBy(s => s.SlotDate)
+            .ThenBy(s => s.StartTime)
+            .ThenBy(s => s.DisplayOrder)
+            .Select(s => new ProgramTentativeSlotDto
+            {
+                Id = s.Id,
+                ProgramId = s.ProgramId,
+                SlotDate = s.SlotDate,
+                StartTime = s.StartTime,
+                EndTime = s.EndTime,
+                ActivityTitle = s.ActivityTitle,
+                VenueName = s.VenueName,
+                Latitude = s.Latitude,
+                Longitude = s.Longitude,
+                RadiusMeters = s.RadiusMeters,
+                IsConfirmed = s.IsConfirmed,
+                DisplayOrder = s.DisplayOrder
+            })
+            .ToListAsync();
+
+        return Ok(new CohortCheckInsResponseDto
+        {
+            CheckIns = checkIns,
+            GeofenceZones = geofenceZones
+        });
     }
 }
