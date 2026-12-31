@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   IconButton,
   Skeleton,
   Stack,
@@ -21,6 +22,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import GeofenceMap from '../../components/GeofenceMap';
 import postApprovalApi from '../../api/postApprovalApi';
 
@@ -50,6 +52,17 @@ function normalizeSlot(slot) {
     startTime: slot.startTime?.slice(0, 5) || '',
     endTime: slot.endTime?.slice(0, 5) || '',
   };
+}
+
+function hasCoordinates(slot) {
+  return slot?.latitude !== null
+    && slot?.latitude !== undefined
+    && slot?.latitude !== ''
+    && slot?.longitude !== null
+    && slot?.longitude !== undefined
+    && slot?.longitude !== ''
+    && Number.isFinite(Number(slot.latitude))
+    && Number.isFinite(Number(slot.longitude));
 }
 
 function normalizeTimeValue(value) {
@@ -228,7 +241,21 @@ export default function ProgramTentativeGeofencing({ programId }) {
                     <TableCell><TextField type="time" size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} start time` } }} value={row.startTime} onChange={(event) => updateRow(index, { startTime: event.target.value })} /></TableCell>
                     <TableCell><TextField type="time" size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} end time` } }} value={row.endTime} onChange={(event) => updateRow(index, { endTime: event.target.value })} /></TableCell>
                     <TableCell><TextField size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} activity` } }} value={row.activityTitle} onChange={(event) => updateRow(index, { activityTitle: event.target.value })} /></TableCell>
-                    <TableCell><TextField size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} venue` } }} value={row.venueName} onChange={(event) => updateRow(index, { venueName: event.target.value })} /></TableCell>
+                    <TableCell>
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
+                        <TextField size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} venue` } }} value={row.venueName} onChange={(event) => updateRow(index, { venueName: event.target.value })} />
+                        {!hasCoordinates(row) && (
+                          <Chip
+                            size="small"
+                            color="warning"
+                            variant="outlined"
+                            icon={<WarningAmberIcon />}
+                            label="Location not found — set pin on map"
+                            sx={{ fontSize: 11, height: 22 }}
+                          />
+                        )}
+                      </Stack>
+                    </TableCell>
                     <TableCell><TextField size="small" type="number" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} latitude` } }} value={row.latitude ?? ''} onChange={(event) => updateRow(index, { latitude: event.target.value === '' ? null : Number(event.target.value) })} sx={{ width: 110 }} /></TableCell>
                     <TableCell><TextField size="small" type="number" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} longitude` } }} value={row.longitude ?? ''} onChange={(event) => updateRow(index, { longitude: event.target.value === '' ? null : Number(event.target.value) })} sx={{ width: 110 }} /></TableCell>
                     <TableCell><TextField size="small" type="number" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} radius in metres` } }} value={row.radiusMeters} onChange={(event) => updateRow(index, { radiusMeters: Number(event.target.value) })} sx={{ width: 110 }} /></TableCell>
@@ -283,7 +310,10 @@ export default function ProgramTentativeGeofencing({ programId }) {
           {selectedSlot && (
             <Box>
               <Typography variant="body2" sx={{ fontWeight: 500, mb: 1 }}>
-                Zone for {selectedSlot.venueName || 'unnamed venue'}. Drag the marker or change the radius.
+                Zone for {selectedSlot.venueName || 'unnamed venue'}.{' '}
+                {hasCoordinates(selectedSlot)
+                  ? 'Drag the marker or change the radius.'
+                  : 'Location not found — click the map to place the marker.'}
               </Typography>
               <GeofenceMap
                 editableSlot={selectedSlot}

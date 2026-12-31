@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import L from 'leaflet';
 import {
   Circle,
   CircleMarker,
@@ -8,16 +7,8 @@ import {
   Popup,
   TileLayer,
   useMap,
+  useMapEvents,
 } from 'react-leaflet';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIconRetina,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-});
 
 function MapCenter({ center }) {
   const map = useMap();
@@ -25,6 +16,18 @@ function MapCenter({ center }) {
   useEffect(() => {
     map.setView(center, map.getZoom());
   }, [center, map]);
+
+  return null;
+}
+
+function MapClickHandler({ enabled, onPick }) {
+  useMapEvents({
+    click: (event) => {
+      if (enabled && onPick) {
+        onPick({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+      }
+    },
+  });
 
   return null;
 }
@@ -61,6 +64,10 @@ export default function GeofenceMap({
   return (
     <MapContainer center={center} zoom={14} style={{ height: 360, width: '100%' }}>
       <MapCenter center={center} />
+      <MapClickHandler
+        enabled={Boolean(editableSlot && onLocationChange && !slotHasCoordinates)}
+        onPick={onLocationChange}
+      />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
