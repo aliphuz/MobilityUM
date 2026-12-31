@@ -28,4 +28,8 @@
     <PackageReference Include="ClosedXML" Version="0.104.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Backend.Tests" />
+  </ItemGroup>
+
 </Project>

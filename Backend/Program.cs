@@ -98,7 +98,10 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IOcrService, OcrService>();
 builder.Services.AddScoped<IBlobService, BlobService>();
 builder.Services.AddScoped<IGeofenceService, GeofenceService>();
-builder.Services.AddHttpClient<IGeocodingService, NominatimGeocodingService>();
+builder.Services.AddHttpClient<IGeocodingService, NominatimGeocodingService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 
 
 var app = builder.Build();
