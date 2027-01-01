@@ -53,7 +53,7 @@ public static class TentativeScheduleParser
         string? defaultVenue = null)
     {
         var results = new List<ProgramTentativeSlotDto>();
-        var currentDate = defaultDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var currentDate = defaultDate ?? DateOnly.FromDateTime(GetKualaLumpurNow());
         var displayOrder = 1;
 
         foreach (var rawLine in rawLines)
@@ -334,4 +334,18 @@ public static class TentativeScheduleParser
 
     private static string TrimSeparators(string input) =>
         input.Trim(' ', '-', '–', '—', '|', ':', ',', '\t');
+
+    private static DateTime GetKualaLumpurNow()
+    {
+        try
+        {
+            var tz = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kuala_Lumpur");
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            var tz = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        }
+    }
 }

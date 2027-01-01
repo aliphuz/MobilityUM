@@ -60,8 +60,9 @@ public class TrackingController : ControllerBase
             return NotFound("Application not found or unauthorized.");
 
         var now = DateTime.UtcNow;
-        var slotDate = dto.LocalDate ?? DateOnly.FromDateTime(now);
-        var slotTime = dto.LocalTime ?? TimeOnly.FromDateTime(now);
+        var klNow = TimeZoneInfo.ConvertTimeFromUtc(now, ResolveKualaLumpurTimeZone());
+        var slotDate = dto.LocalDate ?? DateOnly.FromDateTime(klNow);
+        var slotTime = dto.LocalTime ?? TimeOnly.FromDateTime(klNow);
         var confirmedSlots = await _db.ProgramTentativeSlots
             .Where(s => s.ProgramId == application.ProgramId && s.IsConfirmed)
             .ToListAsync();
@@ -219,5 +220,17 @@ public class TrackingController : ControllerBase
             CheckIns = checkIns,
             GeofenceZones = geofenceZones
         });
+    }
+
+    private static TimeZoneInfo ResolveKualaLumpurTimeZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kuala_Lumpur");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
+        }
     }
 }
