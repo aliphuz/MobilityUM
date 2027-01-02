@@ -5,6 +5,9 @@ using Application.DTOs;
 public class OcrResult
 {
     public bool IsSuccess { get; set; }
+    /// <summary>True when the file itself was recognised as a passport photo page.</summary>
+    public bool IsPassport { get; set; }
+    public OcrFailure Failure { get; set; }
     public string ErrorMessage { get; set; } = string.Empty;
     public string? FirstName { get; set; }
     public string? LastName { get; set; }

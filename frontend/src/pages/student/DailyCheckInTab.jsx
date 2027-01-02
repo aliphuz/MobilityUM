@@ -17,6 +17,8 @@ import {
 } from '@mui/material';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
 import postApprovalApi from '../../api/postApprovalApi';
+import { apiErrorText } from '../../utils/apiError';
+import { checkInTypeLabel } from '../../utils/labels';
 
 const AUTO_CHECKIN_COOLDOWN_MS = 15 * 60 * 1000;
 const AUTO_CHECKIN_MOVEMENT_METERS = 250;
@@ -105,13 +107,13 @@ export default function DailyCheckInTab({ applicationId, programId }) {
       queryClient.invalidateQueries({ queryKey: ['application-checkins', applicationId] });
       setSubmitError('');
       setSuccessMessage(submittedData.triggerType === 'OUT_OF_BOUNDS_AUTO'
-        ? 'Automatic out-of-bounds check-in submitted.'
+        ? 'An automatic check-in was recorded because you are outside the activity zone.'
         : 'Daily check-in submitted.');
       if (submittedData.triggerType === 'MANUAL')
         setStatusNote('');
     },
     onError: (error) => {
-      setSubmitError(error.response?.data?.message || error.response?.data || 'Could not submit check-in.');
+      setSubmitError(apiErrorText(error, 'Your check-in could not be submitted. Please try again.'));
     },
     onSettled: () => {
       autoSubmissionInFlightRef.current = false;
@@ -154,8 +156,8 @@ export default function DailyCheckInTab({ applicationId, programId }) {
       },
       (error) => {
         setLocationError(error.code === 1
-          ? 'Location permission was denied. Allow browser location access to use live geofencing.'
-          : 'Could not read live location. Check device location settings.');
+          ? 'Location permission was denied. Allow browser location access to compare your location with the activity zone.'
+          : 'Your live location could not be read. Check device location settings.');
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
     );
@@ -180,7 +182,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
       previousSubmission = savedValue ? JSON.parse(savedValue) : null;
     } catch {
       window.setTimeout(() => {
-        setSubmitError('Automatic check-in is paused because browser storage is unavailable or invalid.');
+        setSubmitError('Automatic check-in is paused because browser storage is unavailable.');
       }, 0);
       return;
     }
@@ -267,7 +269,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
             setCurrentLocation(locationName);
           }
         } catch {
-          setLocationError('Could not resolve your location name. Coordinates are available for check-in.');
+          setLocationError('The name of your location could not be found. You can still check in with your coordinates.');
         } finally {
           setIsGettingLocation(false);
         }
@@ -275,7 +277,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
       (error) => {
         setLocationError(error.code === 1
           ? 'Location permission was denied. Allow browser location access to check in.'
-          : 'Could not detect your location. Check device location settings and try again.');
+          : 'Your location could not be detected. Please check your device location settings and try again.');
         setIsGettingLocation(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
@@ -287,7 +289,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
     setSuccessMessage('');
     setSubmitError('');
     if (!coordinates) {
-      setLocationError('Location access is required to check in. Select “Get My Location” first.');
+      setLocationError('Location access is required to check in. Select “Get my location” first.');
       return;
     }
 
@@ -300,23 +302,23 @@ export default function DailyCheckInTab({ applicationId, programId }) {
     (left, right) => new Date(right.timestamp) - new Date(left.timestamp),
   );
   const locationStatus = distanceFromVenue === null
-    ? 'No confirmed active geofence'
-    : `${isOutOfBounds ? 'Out of Bounds' : 'In Bounds'} · ${Math.round(distanceFromVenue)} m from venue`;
+    ? 'No scheduled activity'
+    : `${isOutOfBounds ? 'Outside zone' : 'Inside zone'} · ${Math.round(distanceFromVenue)} m from venue`;
 
   return (
     <Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Paper component="form" variant="outlined" onSubmit={handleSubmit} sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant="h6" component="h2">Daily Check-In</Typography>
+        <Typography variant="h6" component="h2">Daily check-in</Typography>
         {locationError && <Alert severity="warning">{locationError}</Alert>}
         {submitError && <Alert severity="error">{submitError}</Alert>}
         {successMessage && <Alert severity="success">{successMessage}</Alert>}
 
         {activeSlot ? (
           <Alert severity="info">
-            Active itinerary: {activeSlot.activityTitle} at {activeSlot.venueName}. Allowed radius: {activeSlot.radiusMeters} m.
+            Current activity: {activeSlot.activityTitle} at {activeSlot.venueName}. Please remain within {activeSlot.radiusMeters} m of the venue.
           </Alert>
         ) : (
-          <Alert severity="info">No confirmed tentative slot is active at the current local date and time.</Alert>
+          <Alert severity="info">No scheduled activity is taking place at this time.</Alert>
         )}
 
         {distanceFromVenue !== null && (
@@ -326,13 +328,13 @@ export default function DailyCheckInTab({ applicationId, programId }) {
         )}
 
         <TextField
-          label="Current Location"
+          label="Current location"
           value={currentLocation}
           slotProps={{ htmlInput: { readOnly: true } }}
           fullWidth
         />
         <TextField
-          label="Status/Notes"
+          label="Notes (optional)"
           value={statusNote}
           onChange={(event) => setStatusNote(event.target.value)}
           multiline
@@ -349,7 +351,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
             onClick={handleGetLocation}
             disabled={isGettingLocation}
           >
-            {isGettingLocation ? 'Getting Location...' : 'Get My Location'}
+            {isGettingLocation ? 'Getting location…' : 'Get my location'}
           </Button>
           {coordinates && (
             <Typography variant="body2" color="text.secondary">
@@ -362,19 +364,19 @@ export default function DailyCheckInTab({ applicationId, programId }) {
             variant="contained"
             disabled={isPending || !coordinates}
           >
-            {isPending ? 'Submitting...' : 'Submit Check-In'}
+            {isPending ? 'Submitting…' : 'Submit check-in'}
           </Button>
         </Stack>
       </Paper>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
-        <Typography variant="h6" component="h2" sx={{ px: 1, pt: 1 }}>Check-In History</Typography>
+        <Typography variant="h6" component="h2" sx={{ px: 1, pt: 1 }}>Check-in history</Typography>
         {isLoading ? (
           <Box sx={{ p: 1 }} aria-hidden><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></Box>
         ) : isError ? (
-          <Alert severity="error" sx={{ mt: 2 }}>Could not load check-in history.</Alert>
+          <Alert severity="error" sx={{ mt: 2 }}>Your check-in history could not be loaded.</Alert>
         ) : chronologicalCheckIns.length === 0 ? (
-          <Typography color="text.secondary" sx={{ p: 2 }}>No check-ins submitted yet.</Typography>
+          <Typography color="text.secondary" sx={{ p: 2 }}>No check-ins have been submitted yet.</Typography>
         ) : (
           <List>
             {chronologicalCheckIns.map((checkIn) => (
@@ -387,7 +389,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
                         <Chip
                           size="small"
                           color={checkIn.isOutOfBounds ? 'error' : 'success'}
-                          label={checkIn.isOutOfBounds ? 'Out of Bounds' : 'In Bounds'}
+                          label={checkIn.isOutOfBounds ? 'Outside zone' : 'Inside zone'}
                         />
                       )}
                     </Stack>
@@ -401,7 +403,7 @@ export default function DailyCheckInTab({ applicationId, programId }) {
                       </Typography>
                       <br />
                       <Typography component="span" variant="caption" color="text.secondary">
-                        {new Date(checkIn.timestamp).toLocaleString()} · {checkIn.triggerType || 'MANUAL'}
+                        {new Date(checkIn.timestamp).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · {checkInTypeLabel(checkIn.triggerType || 'MANUAL')}
                       </Typography>
                     </>
                   )}

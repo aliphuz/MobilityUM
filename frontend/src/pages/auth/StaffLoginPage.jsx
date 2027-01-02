@@ -25,7 +25,7 @@ export default function StaffLoginPage() {
       else if (role === 'MobilityUniversity') navigate('/mobility')
       else navigate('/admin')
     } catch {
-      setError('That email and password don’t match an account. Check them and try again.')
+      setError('The email address or password is incorrect. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -33,13 +33,13 @@ export default function StaffLoginPage() {
 
   return (
     <AuthShell
-      title="Staff & partner sign in"
-      subtitle="For Academic Advisors, TDHEP Admin, and Partner Universities."
+      title="Staff and partner sign in"
+      subtitle="For academic advisors, TDHEP administrators and partner universities."
       footer={
         <Stack spacing={1}>
           <Typography variant="body2" color="inherit">
             <Link component={RouterLink} to="/register" fontWeight={500}>
-              Register as Partner University
+              Register as a partner university
             </Link>
           </Typography>
           <Typography variant="body2" color="inherit">

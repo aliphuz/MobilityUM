@@ -1,14 +1,13 @@
 import { Chip } from '@mui/material'
+import { applicationStatusLabel } from '../utils/labels'
 
-const config = {
-  Approved:                { color: 'success', label: 'Approved' },
-  Rejected:                { color: 'error', label: 'Rejected' },
-  Pending_TDHEP:           { color: 'warning', label: 'Pending TDHEP' },
-  Pending_AcademicAdvisor: { color: 'info', label: 'Pending advisor' },
-  Draft:                   { color: 'default', label: 'Draft' },
+const colors = {
+  Approved: 'success',
+  Rejected: 'error',
+  Pending_TDHEP: 'warning',
+  Pending_AcademicAdvisor: 'info',
 }
 
 export default function StatusBadge({ status }) {
-  const s = config[status] || config.Draft
-  return <Chip size="small" variant="outlined" color={s.color} label={s.label} />
+  return <Chip size="small" variant="outlined" color={colors[status] ?? 'default'} label={applicationStatusLabel(status)} />
 }

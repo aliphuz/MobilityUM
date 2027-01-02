@@ -20,3 +20,29 @@ export async function loginAs(page, options = {}) {
     window.localStorage.setItem('token', jwt);
   }, token);
 }
+
+/**
+ * Answers every API call, so a test never reaches a real server.
+ * Keys are "METHOD /path"; values are a body, or a function of the request returning { status, body }.
+ */
+export async function mockApi(page, routes = {}) {
+  const calls = [];
+  await page.route(/\/api\/(?!.*\.js)/, async (route) => {
+    const request = route.request();
+    if (!['xhr', 'fetch', 'preflight'].includes(request.resourceType())) return route.continue();
+    const path = new URL(request.url()).pathname.replace(/^\/api/, '');
+    const key = `${request.method()} ${path}`;
+    calls.push(key);
+    const handler = routes[key];
+    const { status = 200, body = {} } = typeof handler === 'function'
+      ? await handler(request)
+      : { status: handler === undefined ? 404 : 200, body: handler ?? {} };
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  return calls;
+}
+
+export const pdfFile = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+
+/** A date `days` from now as yyyy-mm-ddT00:00:00. */
+export const daysFromNow = (days) => `${new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)}T00:00:00`;

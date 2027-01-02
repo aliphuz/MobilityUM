@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Services;
 using ClosedXML.Excel;
 using Domain.Entities;
 using Domain.Enums;
@@ -95,7 +96,7 @@ public class ProgramsController : ControllerBase
     public async Task<IActionResult> Create(CreateProgramDto dto)
     {
         if (!Enum.TryParse<ProgramDurationType>(dto.DurationType, out var durationType))
-            return BadRequest("Invalid DurationType. Use: ShortTerm or LongTerm");
+            return BadRequest("Please select a valid program duration.");
 
         var program = new MobilityProgram
         {
@@ -121,7 +122,7 @@ public class ProgramsController : ControllerBase
         if (program == null) return NotFound("Program not found.");
 
         if (!Enum.TryParse<ProgramDurationType>(dto.DurationType, out var durationType))
-            return BadRequest("Invalid DurationType. Use: ShortTerm or LongTerm");
+            return BadRequest("Please select a valid program duration.");
 
         program.Name = dto.Name;
         program.DestinationCountry = dto.DestinationCountry;
@@ -148,16 +149,17 @@ public class ProgramsController : ControllerBase
     // POST /api/programs/{id}/image — upload a program banner image
     [HttpPost("{id}/image")]
     [Authorize(Roles = "TdhepAdmin")]
-    public async Task<IActionResult> UploadProgramImage(Guid id, IFormFile file)
+    public async Task<IActionResult> UploadProgramImage(Guid id, IFormFile? file)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest("File is empty.");
+        var fileError = await UploadValidator.ValidateAsync(file, UploadKind.Image, UploadValidator.ImageMaxBytes);
+        if (fileError != null)
+            return this.InvalidFile(fileError);
 
         var program = await _db.MobilityPrograms.FindAsync(id);
         if (program == null) return NotFound();
 
-        using var stream = file.OpenReadStream();
-        var imageUrl = await _blob.UploadAsync(stream, file.FileName, file.ContentType);
+        using var stream = file!.OpenReadStream();
+        var imageUrl = await _blob.UploadAsync(stream, file.FileName, UploadValidator.ContentTypeFor(file));
         program.ImageUrl = imageUrl;
         await _db.SaveChangesAsync();
 
@@ -318,7 +320,7 @@ public class ProgramsController : ControllerBase
         workbook.SaveAs(memoryStream);
         memoryStream.Position = 0;
 
-        var fileName = System.IO.Path.GetFileNameWithoutExtension(program.Name)?.Replace(' ', '_') ?? "accepted-students";
+        var fileName = System.IO.Path.GetFileNameWithoutExtension(program.Name)?.Replace(' ', '-') ?? "accepted-students";
         return File(memoryStream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{fileName}-accepted-students.xlsx");
     }
 }

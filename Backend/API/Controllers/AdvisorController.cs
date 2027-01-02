@@ -38,7 +38,7 @@ public class AdvisorController : ControllerBase
         var currentUserEmail = User.FindFirst(ClaimTypes.Email)?.Value;
 
         if (string.IsNullOrEmpty(currentUserEmail))
-            return BadRequest("Advisor email claim not found.");
+            return BadRequest("Your session is invalid. Please sign in again.");
 
         var profiles = await _db.StudentProfiles
             .Include(p => p.Student)
@@ -105,7 +105,7 @@ public class AdvisorController : ControllerBase
         var currentUserEmail = User.FindFirst(ClaimTypes.Email)?.Value;
 
         if (string.IsNullOrEmpty(currentUserEmail))
-            return BadRequest("Advisor email claim not found.");
+            return BadRequest("Your session is invalid. Please sign in again.");
 
         var count = await _db.StudentProfiles
             .CountAsync(p => p.AdvisorEmail.ToLower() == currentUserEmail.Trim().ToLower() && p.AdvisorStatus == AdvisorStatus.Pending);
@@ -120,7 +120,7 @@ public class AdvisorController : ControllerBase
         var currentUserEmail = User.FindFirst(ClaimTypes.Email)?.Value;
 
         if (string.IsNullOrEmpty(currentUserEmail))
-            return BadRequest("Advisor email claim not found.");
+            return BadRequest("Your session is invalid. Please sign in again.");
 
         var applications = await _db.MobilityApplications
             .Include(a => a.Student)
@@ -243,7 +243,7 @@ public class AdvisorController : ControllerBase
         var currentUserEmail = User.FindFirst(ClaimTypes.Email)?.Value;
 
         if (string.IsNullOrEmpty(currentUserEmail))
-            return BadRequest("Advisor email claim not found.");
+            return BadRequest("Your session is invalid. Please sign in again.");
 
         var profile = await _db.StudentProfiles
             .FirstOrDefaultAsync(p => p.StudentId == studentId && p.AdvisorEmail.ToLower() == currentUserEmail.ToLower());
@@ -264,7 +264,7 @@ public class AdvisorController : ControllerBase
         var currentUserEmail = User.FindFirst(ClaimTypes.Email)?.Value;
 
         if (string.IsNullOrEmpty(currentUserEmail))
-            return BadRequest("Advisor email claim not found.");
+            return BadRequest("Your session is invalid. Please sign in again.");
 
         var profile = await _db.StudentProfiles
             .FirstOrDefaultAsync(p => p.StudentId == studentId && p.AdvisorEmail.ToLower() == currentUserEmail.ToLower());

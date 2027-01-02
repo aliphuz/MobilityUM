@@ -5,6 +5,7 @@ import { Box, Card, CardContent, Typography, Alert, Link, Stack, Divider, Circul
 import { useAuth } from '../../context/AuthContext'
 import api from '../../api/axios'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
 
 const redirectByRole = (role, navigate) => {
   if (role === 'Student') navigate('/student/programs')
@@ -40,7 +41,7 @@ export default function LoginPage() {
         navigate('/not-allowed', { replace: true })
         return
       }
-      setError(data?.message || 'Google sign-in failed. Please try again.')
+      setError(apiErrorText(err, 'Google sign-in failed. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -65,7 +66,7 @@ export default function LoginPage() {
     >
       <Card sx={{ width: '100%', maxWidth: 420 }}>
         <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-          <Stack spacing={2.5} alignItems="center" textAlign="center">
+          <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <Box>
               <Typography sx={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em', color: tokens.primary }}>
                 MobilityUM
@@ -77,7 +78,7 @@ export default function LoginPage() {
 
             <Box>
               <Typography variant="h1" sx={{ fontSize: 20 }}>
-                Student Sign In
+                Student sign in
               </Typography>
               <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.75 }}>
                 Only <strong>@siswa.um.edu.my</strong> Google accounts are allowed.
@@ -92,13 +93,13 @@ export default function LoginPage() {
 
             {!hasGoogleClientId ? (
               <Alert severity="warning" sx={{ width: '100%', textAlign: 'left' }}>
-                Google Sign-In is not configured. Set <code>VITE_GOOGLE_CLIENT_ID</code> and reload.
+                Google sign-in is currently unavailable. Please contact the system administrator.
               </Alert>
             ) : loading ? (
-              <Stack direction="row" spacing={1.25} alignItems="center" sx={{ py: 1 }}>
+              <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', py: 1 }}>
                 <CircularProgress size={20} />
                 <Typography variant="body2" sx={{ color: tokens.inkMuted }}>
-                  Signing in...
+                  Signing in…
                 </Typography>
               </Stack>
             ) : (
@@ -126,7 +127,7 @@ export default function LoginPage() {
                 underline="hover"
                 sx={{ color: tokens.inkMuted, fontWeight: 500 }}
               >
-                Staff, Academic Advisor &amp; Partner University login
+                Sign in as staff, academic advisor or partner university
               </Link>
             </Typography>
           </Stack>

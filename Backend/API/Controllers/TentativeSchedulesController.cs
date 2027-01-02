@@ -1,6 +1,7 @@
 using Application.DTOs;
 using Application.Interfaces;
 using Application.Services;
+using Application.Services;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -63,8 +64,9 @@ public class TentativeSchedulesController : ControllerBase
         [FromForm(Name = "file")] IFormFile? file,
         CancellationToken cancellationToken)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest("A non-empty schedule file is required.");
+        var fileError = await UploadValidator.ValidateAsync(file, UploadKind.Schedule, 20 * UploadValidator.Megabyte);
+        if (fileError != null)
+            return this.InvalidFile(fileError);
 
         var program = await _db.MobilityPrograms
             .AsNoTracking()
@@ -72,7 +74,7 @@ public class TentativeSchedulesController : ControllerBase
         if (program == null)
             return NotFound("Mobility program not found.");
 
-        await using var stream = file.OpenReadStream();
+        await using var stream = file!.OpenReadStream();
         var lines = await _ocrService.ExtractLayoutLinesAsync(stream, file.FileName);
         if (lines.Count == 0)
             return BadRequest("No schedule text could be extracted from the uploaded file.");
@@ -124,7 +126,7 @@ public class TentativeSchedulesController : ControllerBase
         if (!await _db.MobilityPrograms.AnyAsync(p => p.Id == programId, cancellationToken))
             return NotFound("Mobility program not found.");
         if (request.Slots == null)
-            return BadRequest("Slots are required.");
+            return BadRequest("Please add at least one schedule entry.");
 
         var validationError = ValidateSlots(request.Slots);
         if (validationError != null)
@@ -140,9 +142,9 @@ public class TentativeSchedulesController : ControllerBase
             .ToList();
 
         if (requestedIds.Count != requestedIds.Distinct().Count())
-            return BadRequest("A tentative slot ID can only appear once.");
+            return BadRequest("The schedule contains a duplicate entry. Please refresh the page and try again.");
         if (requestedIds.Any(id => !existingById.ContainsKey(id)))
-            return BadRequest("A tentative slot ID does not belong to this program.");
+            return BadRequest("The schedule has changed since it was opened. Please refresh the page and try again.");
 
         var retainedIds = requestedIds.ToHashSet();
         _db.ProgramTentativeSlots.RemoveRange(existingSlots.Where(s => !retainedIds.Contains(s.Id)));
@@ -221,22 +223,22 @@ public class TentativeSchedulesController : ControllerBase
     private static string? ValidateSlots(IReadOnlyCollection<UpsertTentativeSlotDto> slots)
     {
         if (slots.Count == 0)
-            return "At least one tentative slot is required.";
+            return "Please add at least one schedule entry.";
 
         for (var index = 0; index < slots.Count; index++)
         {
             var slot = slots.ElementAt(index);
             var rowNumber = index + 1;
             if (!slot.SlotDate.HasValue)
-                return $"Slot {rowNumber}: date is required.";
+                return $"Row {rowNumber}: date is required.";
             if (!slot.StartTime.HasValue)
-                return $"Slot {rowNumber}: start time is required.";
+                return $"Row {rowNumber}: start time is required.";
             if (!slot.EndTime.HasValue)
-                return $"Slot {rowNumber}: end time is required.";
+                return $"Row {rowNumber}: end time is required.";
             if (slot.StartTime.Value >= slot.EndTime.Value)
-                return $"Slot {rowNumber}: end time must be after start time.";
+                return $"Row {rowNumber}: end time must be after start time.";
             if (string.IsNullOrWhiteSpace(slot.ActivityTitle) || string.IsNullOrWhiteSpace(slot.VenueName))
-                return $"Slot {rowNumber}: activity title and venue are required.";
+                return $"Row {rowNumber}: activity title and venue are required.";
             if (slot.RadiusMeters < MinimumRadiusMeters || slot.RadiusMeters > MaximumRadiusMeters)
                 return $"Radius must be between {MinimumRadiusMeters} and {MaximumRadiusMeters} meters.";
             if (slot.Latitude.HasValue != slot.Longitude.HasValue)

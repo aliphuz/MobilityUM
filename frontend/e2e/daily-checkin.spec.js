@@ -114,7 +114,7 @@ test.describe('Daily Check-In Tab', () => {
     await expect(submitBtn).toBeEnabled();
 
     // 10. Fill optional note and submit check-in
-    await page.getByLabel('Status/Notes').fill('Landed safely in Kuala Lumpur');
+    await page.getByLabel('Notes (optional)').fill('Landed safely in Kuala Lumpur');
     await submitBtn.click();
 
     // 11. Verify success alert

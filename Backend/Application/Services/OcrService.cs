@@ -1,5 +1,6 @@
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Services;
 using Azure;
 using Azure.AI.FormRecognizer.DocumentAnalysis;
 using Microsoft.Extensions.Configuration;
@@ -21,6 +22,12 @@ public class OcrService : IOcrService
 
     private static readonly Regex PassportMrzNamePattern = new(
         @"^P<MYS(?<name>[A-Z<]+)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex PassportMrzLinePattern = new(
+        @"^P[A-Z<][A-Z]{3}[A-Z<]*<<",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex PassportWordPattern = new(
+        @"\bPAS(?:S)?PORT\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex PassportMrzDataPattern = new(
         @"^(?<number>[A-Z0-9<]{9})[A-Z0-9](?<country>[A-Z]{3})(?<dob>\d{6})\d(?<sex>[MF])(?<expiry>\d{6})\d",
@@ -108,6 +115,7 @@ public class OcrService : IOcrService
                 document is null ? null : GetField(document, "DateOfExpiration"),
                 document is null ? null : GetField(document, "CountryRegion"),
                 document is null ? null : GetField(document, "Sex"));
+            parsed.IsPassport = IsPassportDocument(document?.DocumentType, parsed.DocumentNumber, lines);
 
             _logger?.LogInformation(
                 "Passport OCR completed. Success: {IsSuccess}",
@@ -116,7 +124,8 @@ public class OcrService : IOcrService
         catch (Exception exception)
         {
             parsed.IsSuccess = false;
-            parsed.ErrorMessage = exception.InnerException?.Message ?? exception.Message;
+            parsed.Failure = DocumentVerifier.ClassifyFailure(exception);
+            parsed.ErrorMessage = "The document could not be read.";
             _logger?.LogError(exception, "OCR Execution Failed");
         }
 
@@ -139,6 +148,8 @@ public class OcrService : IOcrService
             Nationality = parsed.Country,
             Sex = parsed.Sex,
             IsSuccess = parsed.IsSuccess,
+            IsPassport = parsed.IsPassport,
+            Failure = parsed.Failure,
             ErrorMessage = parsed.ErrorMessage,
             RawJson = JsonSerializer.Serialize(parsed)
         };
@@ -169,6 +180,7 @@ public class OcrService : IOcrService
                 .ToList();
             var text = string.Join(" ", lines);
             parsed = ParseTranscriptText(text);
+            parsed.SourceText = text;
 
             _logger?.LogInformation(
                 "Transcript OCR completed. Success: {IsSuccess}, Session: {AcademicSession}, Semester: {Semester}",
@@ -179,7 +191,8 @@ public class OcrService : IOcrService
         catch (Exception exception)
         {
             parsed.IsSuccess = false;
-            parsed.ErrorMessage = exception.InnerException?.Message ?? exception.Message;
+            parsed.Failure = DocumentVerifier.ClassifyFailure(exception);
+            parsed.ErrorMessage = "The document could not be read.";
             _logger?.LogError(exception, "OCR Execution Failed");
         }
 
@@ -317,6 +330,25 @@ public class OcrService : IOcrService
     public static string? ParsePassportDateValue(string? value) => ParsePassportDate(value);
     public static string? ParseMrzDateValue(string? value, bool isExpiry = false) => ParseMrzDate(value, isExpiry);
 
+    /// <summary>
+    /// A passport is recognised by its machine-readable zone. When that zone is unreadable, the OCR model must
+    /// have classified the file as a passport, read a document number, and seen the word "passport" on the page.
+    /// </summary>
+    public static bool IsPassportDocument(
+        string? documentType,
+        string? documentNumber,
+        IReadOnlyCollection<string> lines)
+    {
+        var hasPassportMrz = lines.Any(line => PassportMrzLinePattern.IsMatch(
+            Regex.Replace(line, @"\s+", string.Empty).ToUpperInvariant()));
+        if (hasPassportMrz)
+            return true;
+
+        return string.Equals(documentType, "idDocument.passport", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(documentNumber)
+            && lines.Any(line => PassportWordPattern.IsMatch(line));
+    }
+
     public static PassportOcrResultDto ParsePassportLines(
         IReadOnlyCollection<string> lines,
         string? docFirstName = null,
@@ -349,7 +381,8 @@ public class OcrService : IOcrService
 
         parsed.DocumentNumber = FirstNonEmpty(
             docNumber,
-            mrzNumber?.TrimEnd('<'));
+            mrzNumber?.TrimEnd('<'),
+            mrzData?.Groups["number"].Value.TrimEnd('<'));
 
         parsed.DateOfBirth = ParsePassportDate(docDob)
             ?? ParseMrzDate(mrzData?.Groups["dob"].Value, isExpiry: false);
@@ -482,12 +515,15 @@ public class OcrService : IOcrService
         return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    private static string NormalizeCountry(string? country)
+    private static string? NormalizeCountry(string? country)
     {
-        return string.IsNullOrWhiteSpace(country)
-            || country.Equals("MALAYSIA", StringComparison.OrdinalIgnoreCase)
-                ? "MYS"
-                : country.Trim().ToUpperInvariant();
+        // Never assume a nationality: when it cannot be read, the student must enter it.
+        if (string.IsNullOrWhiteSpace(country))
+            return null;
+
+        return country.Trim().Equals("MALAYSIA", StringComparison.OrdinalIgnoreCase)
+            ? "MYS"
+            : country.Trim().ToUpperInvariant();
     }
 
     private static string? NormalizeSex(string? sex)

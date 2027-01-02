@@ -88,9 +88,9 @@ export default function TrackingReportsDashboard() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <PageHeader title="Tracking & reports" subtitle="Student check-ins against each program’s schedule, and the cohort’s final report." />
+      <PageHeader title="Tracking and reports" subtitle="Student check-ins against each program’s schedule, and the cohort’s final report." />
 
-      {programsError && <Alert severity="error">Programs didn’t load. Refresh the page to try again.</Alert>}
+      {programsError && <Alert severity="error">Programs could not be loaded. Please refresh the page.</Alert>}
       <Box sx={{ mt: -3 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
           <TextField
@@ -150,7 +150,7 @@ export default function TrackingReportsDashboard() {
                 </ToggleButtonGroup>
               </Stack>
               {checkInsError ? (
-                <Alert severity="error" sx={{ mx: 2.5 }}>Check-ins didn’t load. Use Refresh to try again.</Alert>
+                <Alert severity="error" sx={{ mx: 2.5 }}>Check-ins could not be loaded. Please select Refresh.</Alert>
               ) : (
                 <DataGrid
                   rows={visibleCheckIns}
@@ -184,7 +184,7 @@ export default function TrackingReportsDashboard() {
                 {loadingReport ? (
                   <Skeleton width={160} height={36} />
                 ) : reportError ? (
-                  <Alert severity="error">The report didn’t load. Use Refresh to try again.</Alert>
+                  <Alert severity="error">The report could not be loaded. Please select Refresh.</Alert>
                 ) : report?.reportPdfBlobUrl ? (
                   <Button
                     variant="outlined"
@@ -196,7 +196,7 @@ export default function TrackingReportsDashboard() {
                     Open report PDF
                   </Button>
                 ) : (
-                  <Typography variant="body2" color="text.secondary">The cohort leader hasn’t uploaded a report yet.</Typography>
+                  <Typography variant="body2" color="text.secondary">The cohort leader has not uploaded a report yet.</Typography>
                 )}
               </Stack>
             </Paper>

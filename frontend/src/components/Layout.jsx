@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, useNavigate, Outlet, useLocation, Link as RouterLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -17,7 +18,12 @@ import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import LocationOnIcon from '@mui/icons-material/LocationOnOutlined'
 import MenuIcon from '@mui/icons-material/Menu'
 import LogoutIcon from '@mui/icons-material/Logout'
-import { tokens, roleColors, roleLabels } from '../theme'
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined'
+import api from '../api/axios'
+import GuidedTour from './GuidedTour'
+import { tourSteps } from './tourSteps'
+import { tokens, roleColors } from '../theme'
+import { userRoleLabel } from '../utils/labels'
 
 const navItems = {
   Student: [
@@ -33,7 +39,7 @@ const navItems = {
     { to: '/admin/applications', label: 'Applications', icon: <AssignmentIcon /> },
     { to: '/admin/programs', label: 'Programs', icon: <SchoolIcon /> },
     { to: '/admin/post-approval', label: 'Post-approval', icon: <TaskAltIcon /> },
-    { to: '/admin/tracking-reports', label: 'Tracking & reports', icon: <LocationOnIcon /> },
+    { to: '/admin/tracking-reports', label: 'Tracking and reports', icon: <LocationOnIcon /> },
   ],
   MobilityUniversity: [
     { to: '/mobility', label: 'Dashboard', icon: <DashboardIcon /> },
@@ -49,7 +55,7 @@ const crumbLabels = {
   admin: 'Admin',
   analytics: 'Analytics',
   'post-approval': 'Post-approval',
-  'tracking-reports': 'Tracking & reports',
+  'tracking-reports': 'Tracking and reports',
   mobility: 'Partner',
 }
 
@@ -78,6 +84,7 @@ function SidebarContent({ user, items, onNavigate, onLogout }) {
               key={item.to}
               component={NavLink}
               to={item.to}
+              data-tour={`nav-${item.to}`}
               onClick={onNavigate}
               sx={{
                 position: 'relative',
@@ -145,7 +152,7 @@ function SidebarContent({ user, items, onNavigate, onLogout }) {
                 bgcolor: 'var(--role-accent-soft)',
               }}
             >
-              {roleLabels[user?.role] || 'User'}
+              {userRoleLabel(user?.role)}
             </Box>
           </Box>
         </Box>
@@ -164,6 +171,35 @@ function SidebarContent({ user, items, onNavigate, onLogout }) {
   )
 }
 
+/** Starts the tour the first time a user signs in, on any device. It can be replayed at any time. */
+function useGuidedTour(userId) {
+  const queryClient = useQueryClient()
+  const queryKey = ['tutorial', userId]
+  const [replaying, setReplaying] = useState(false)
+  // If this request fails the tour simply does not start by itself.
+  const { data } = useQuery({
+    queryKey,
+    queryFn: () => api.get('/auth/tutorial').then(r => r.data),
+    enabled: Boolean(userId),
+    staleTime: Infinity,
+    retry: false,
+  })
+  const isFirstVisit = data?.seen === false
+
+  useEffect(() => {
+    if (isFirstVisit) api.post('/auth/tutorial/seen').catch(() => {})
+  }, [isFirstVisit])
+
+  return {
+    open: replaying || isFirstVisit,
+    start: () => setReplaying(true),
+    close: () => {
+      setReplaying(false)
+      queryClient.setQueryData(queryKey, { seen: true })
+    },
+  }
+}
+
 export default function Layout({ children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -171,6 +207,8 @@ export default function Layout({ children }) {
   const theme = useTheme()
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
   const [mobileOpen, setMobileOpen] = useState(false)
+  const tour = useGuidedTour(user?.userId)
+  const steps = tourSteps[user?.role]
 
   const items = navItems[user?.role] || []
   const accent = roleColors[user?.role] || tokens.primary
@@ -297,6 +335,8 @@ export default function Layout({ children }) {
                 </MuiLink>
               )}
               {pathnames.map((value, index) => {
+                // Record IDs stay in the address but are not shown.
+                if (/\d/.test(value)) return null
                 const last = index === pathnames.length - 1
                 const to = `${crumbBase}/${pathnames.slice(0, index + 1).join('/')}`
                 return last ? (
@@ -310,6 +350,18 @@ export default function Layout({ children }) {
                 )
               })}
             </Breadcrumbs>
+            {steps && (
+              <Button
+                size="small"
+                color="inherit"
+                data-tour="replay"
+                startIcon={<HelpOutlineIcon />}
+                onClick={tour.start}
+                sx={{ ml: 'auto', flexShrink: 0, color: tokens.inkMuted }}
+              >
+                Guided tour
+              </Button>
+            )}
           </Toolbar>
         </AppBar>
 
@@ -330,6 +382,7 @@ export default function Layout({ children }) {
           {children ?? <Outlet />}
         </Box>
       </Box>
+      {tour.open && steps && <GuidedTour steps={steps} onClose={tour.close} />}
     </Box>
   )
 }

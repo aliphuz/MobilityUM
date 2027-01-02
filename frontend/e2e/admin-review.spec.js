@@ -96,6 +96,6 @@ test.describe('TDHEP Admin Review', () => {
 
     // 12. Verify dialog closes and toast appears
     await expect(page.getByText('Honorarium Claim Review: Ahmad Albab')).not.toBeVisible();
-    await expect(page.getByText('Claim successfully updated to Rejected.')).toBeVisible();
+    await expect(page.getByText('Claim status updated to Rejected.')).toBeVisible();
   });
 });

@@ -13,6 +13,8 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import StatusBadge from '../../components/StatusBadge'
 import { useNotify } from '../../components/SnackbarProvider'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
+import { applicationStatusLabel, remarkText, userRoleLabel } from '../../utils/labels'
 import {
   Box, Typography, Grid, Paper, Card, CardContent, Tabs, Tab,
   TextField, Button, Avatar, Chip, Alert, Skeleton,
@@ -29,15 +31,6 @@ const initialsOf = (name = '') => name.split(' ').map(n => n[0]).join('').slice(
 const formatDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 const formatDateTime = (v) =>
   v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
-const statusText = (s = '') => s.replace(/_/g, ' ')
-
-const apiErrorText = (err, fallback) => {
-  const data = err?.response?.data
-  if (typeof data === 'string' && data) return data
-  if (data?.message) return data.message
-  return fallback
-}
-
 function SectionTitle({ children, sx }) {
   return <Typography variant="h3" component="h2" sx={{ fontSize: 15, ...sx }}>{children}</Typography>
 }
@@ -61,14 +54,14 @@ function ApprovalLogList({ logs }) {
         >
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1 }}>
             <Typography variant="body2" sx={{ fontWeight: 500 }}>{log.actorName}</Typography>
-            <Typography variant="caption">{log.actorRole}</Typography>
+            <Typography variant="caption">{userRoleLabel(log.actorRole)}</Typography>
             <Typography variant="caption" sx={{ ml: 'auto' }}>{formatDateTime(log.timestamp)}</Typography>
           </Box>
           <Typography variant="body2" color="text.secondary">
-            {statusText(log.fromStatus)} → {statusText(log.toStatus)}
+            {applicationStatusLabel(log.fromStatus)} → {applicationStatusLabel(log.toStatus)}
           </Typography>
           {log.remark && (
-            <Typography variant="body2" sx={{ mt: 0.25 }}>“{log.remark}”</Typography>
+            <Typography variant="body2" sx={{ mt: 0.25 }}>“{remarkText(log.remark)}”</Typography>
           )}
         </Box>
       ))}
@@ -85,7 +78,7 @@ function StudentApplicationHistory({ studentId }) {
   if (isLoading) return <Skeleton variant="rounded" height={96} />;
 
   if (studentApps.length === 0) {
-    return <Typography color="text.secondary" variant="body2">This student hasn’t applied to a program yet.</Typography>;
+    return <Typography color="text.secondary" variant="body2">This student has not applied to a program yet.</Typography>;
   }
 
   const getActiveStep = (status) => {
@@ -185,7 +178,7 @@ function StudentCard({ student, onAccept, acceptMutation }) {
   const isVisaValid = student.visaExpiry && (new Date(student.visaExpiry) - new Date() > sixMonths)
 
   const profileRows = [
-    ['Matric no.', student.matricNumber],
+    ['Matric number', student.matricNumber],
     ['Faculty', student.faculty],
     ['Programme of study', student.programme],
     ['Current year', student.currentYear],
@@ -268,7 +261,7 @@ function StudentCard({ student, onAccept, acceptMutation }) {
                     {student.passportOcrConfirmed && student.passportOcrData ? (
                       <PassportOcrTable ocrData={student.passportOcrData} />
                     ) : (
-                      <Typography variant="caption" component="p">The student hasn’t confirmed the details read from this passport.</Typography>
+                      <Typography variant="caption" component="p">The student has not confirmed the details read from this passport.</Typography>
                     )}
                   </DocumentPanel>
                 ) : (
@@ -289,7 +282,7 @@ function StudentCard({ student, onAccept, acceptMutation }) {
                     {student.transcriptOcrConfirmed && student.transcriptOcrData ? (
                       <TranscriptOcrTable ocrData={student.transcriptOcrData} />
                     ) : (
-                      <Typography variant="caption" component="p">The student hasn’t confirmed the details read from this transcript.</Typography>
+                      <Typography variant="caption" component="p">The student has not confirmed the details read from this transcript.</Typography>
                     )}
                   </DocumentPanel>
                 ) : (
@@ -354,7 +347,7 @@ function AdvisorDashboardContent() {
       setStudentEmail('')
       notify('Supervision request sent. The student will appear once the request is accepted.')
     },
-    onError: (err) => notify(apiErrorText(err, 'The request wasn’t sent. Check the email address and try again.'), 'error'),
+    onError: (err) => notify(apiErrorText(err, 'The request could not be sent. Please check the email address and try again.'), 'error'),
   })
 
   // 5. Accept Supervision
@@ -365,7 +358,7 @@ function AdvisorDashboardContent() {
       queryClient.invalidateQueries({ queryKey: ['advisorrequests'] })
       notify('Supervision accepted.')
     },
-    onError: () => notify('Supervision wasn’t accepted. Try again.', 'error'),
+    onError: () => notify('The supervision request could not be accepted. Please try again.', 'error'),
   })
 
   // 6. Review Application
@@ -379,7 +372,7 @@ function AdvisorDashboardContent() {
       setSelectedAppId(null)
       notify(vars.approved ? 'Application approved and sent to TDHEP.' : 'Application rejected.')
     },
-    onError: (err) => notify(apiErrorText(err, 'The review wasn’t saved. Try again.'), 'error'),
+    onError: (err) => notify(apiErrorText(err, 'The review could not be saved. Please try again.'), 'error'),
   })
 
   const toggleAppDetails = (appId) => {
@@ -396,7 +389,7 @@ function AdvisorDashboardContent() {
         subtitle="Accept supervision requests, check student documents and review applications."
       />
 
-      <Grid container spacing={2} sx={{ mb: 3 }}>
+      <Grid container spacing={2} sx={{ mb: 3 }} data-tour="advisor-summary">
         <Grid size={{ xs: 6, md: 4 }}>
           <StatCard
             label="Supervising"
@@ -423,6 +416,7 @@ function AdvisorDashboardContent() {
       </Grid>
 
       <Tabs
+        data-tour="advisor-tabs"
         value={activeTab}
         onChange={(e, val) => setActiveTab(val)}
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
@@ -471,7 +465,7 @@ function AdvisorDashboardContent() {
             ) : students.length === 0 ? (
               <EmptyState
                 icon={GroupsOutlinedIcon}
-                title="You aren’t supervising anyone yet"
+                title="You are not supervising any students yet"
                 description="Add a student by email above. They appear here once the request is sent."
               />
             ) : (
@@ -595,8 +589,9 @@ function AdvisorDashboardContent() {
       <ConfirmDialog
         open={rejectDialogOpen}
         title="Reject this application?"
-        description="The student is emailed your reason, so say what they need to fix."
+        description="The student will receive your reason by email. Please state what needs to be corrected."
         confirmLabel="Reject application"
+        confirmDisabled={!rejectRemark.trim()}
         destructive
         loading={reviewMutation.isPending}
         onClose={() => setRejectDialogOpen(false)}
@@ -607,8 +602,9 @@ function AdvisorDashboardContent() {
           multiline
           minRows={3}
           autoFocus
+          required
           label="Reason for rejection"
-          placeholder="For example: the matric number on the transcript doesn’t match the profile."
+          placeholder="For example: the matric number on the transcript does not match the profile."
           value={rejectRemark}
           onChange={(e) => setRejectRemark(e.target.value)}
           sx={{ mt: 2 }}

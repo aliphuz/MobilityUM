@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Application.DTOs;
 
@@ -14,4 +15,8 @@ public class TranscriptOcrResultDto
     public decimal? GPA { get; set; }
     public List<TranscriptSemesterDto> Semesters { get; set; } = new();
     public decimal? CGPA { get; set; }
+
+    /// <summary>Full text read from the document, used to check its type. Never stored or returned.</summary>
+    [JsonIgnore] public string SourceText { get; set; } = string.Empty;
+    [JsonIgnore] public OcrFailure Failure { get; set; }
 }

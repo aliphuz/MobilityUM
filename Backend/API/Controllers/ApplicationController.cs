@@ -47,26 +47,38 @@ public class ApplicationsController : ControllerBase
     {
         var program = await _db.MobilityPrograms.FindAsync(dto.ProgramId);
         if (program == null) return NotFound("Program not found.");
-        if (!program.IsActive) return BadRequest("Program is no longer active.");
+        if (!program.IsActive) return BadRequest("This program is no longer available.");
+        // The deadline is stored as the start of its day; applications stay open until that day ends.
+        if (program.ApplicationDeadline.ToUniversalTime().AddDays(1) <= DateTime.UtcNow)
+            return BadRequest("Applications for this program have closed.");
 
         var existing = await _db.MobilityApplications
             .AnyAsync(a => a.StudentId == CurrentUserId
                         && a.ProgramId == dto.ProgramId);
-        if (existing) return BadRequest("You already applied to this program.");
+        if (existing) return BadRequest("You have already applied to this program.");
 
         var profile = await _db.StudentProfiles
             .FirstOrDefaultAsync(p => p.StudentId == CurrentUserId);
 
         if (profile == null)
-            return BadRequest("You must set up your profile before applying.");
+            return BadRequest("Please complete your profile before applying.");
 
         // At least one document must be uploaded
         bool hasPassport = profile.PassportUploaded;
         bool hasVisa = profile.VisaUploaded;
         if (!hasPassport && !hasVisa)
-            return BadRequest(new { message = "You must upload at least one document (Passport or Visa) before applying." });
+            return BadRequest(new { message = "Please upload your passport or visa before applying." });
 
         var requiredValidity = program.ApplicationDeadline.ToUniversalTime().AddMonths(6);
+
+        // An uploaded document only counts once its details are complete.
+        if (hasPassport && (!profile.PassportOcrConfirmed ||
+                            string.IsNullOrWhiteSpace(profile.PassportNumber) ||
+                            string.IsNullOrWhiteSpace(profile.PassportNationality) ||
+                            !profile.PassportExpiry.HasValue))
+            return BadRequest(new { message = "Please review and save your passport details in My profile before applying." });
+        if (!hasPassport && !profile.VisaExpiry.HasValue)
+            return BadRequest(new { message = "Please enter your visa details in My profile before applying." });
 
         // Only validate expiry for documents that were actually uploaded
         if (hasPassport && profile.PassportExpiry.HasValue)
@@ -256,10 +268,10 @@ public class ApplicationsController : ControllerBase
         // Notify student of outcome
         await _notification.SendAsync(
             application.Student.Email,
-            $"Mobility Application Update — {nextStatus}",
+            $"Mobility Application Update: {nextStatus.ToLabel()}",
             $"<p>Dear {application.Student.FullName},</p>" +
             $"<p>Your application for <b>{application.Program.Name}</b> " +
-            $"has been updated to: <b>{nextStatus}</b>.</p>" +
+            $"has been updated to: <b>{nextStatus.ToLabel()}</b>.</p>" +
             $"<p>Remark: {dto.Remark ?? "None"}</p>");
 
         return Ok(new { status = nextStatus.ToString() });
@@ -292,7 +304,7 @@ public class ApplicationsController : ControllerBase
             ActorId = CurrentUserId,
             FromStatus = fromStatus,
             ToStatus = toStatus,
-            Remark = $"[MANUAL OVERRIDE] {dto.Remark}"
+            Remark = $"Manual override: {dto.Remark}"
         });
 
         await _db.SaveChangesAsync();

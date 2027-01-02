@@ -5,6 +5,8 @@ import {
 import api from '../../api/axios'
 import { useNotify } from '../SnackbarProvider'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
+import { userRoleLabel } from '../../utils/labels'
 
 const initialForm = {
   fullName: '',
@@ -25,11 +27,10 @@ export default function CreateAccountCard() {
     setLoading(true)
     try {
       const res = await api.post('/admin/users', form)
-      notify(`Created ${res.data.role} account for ${res.data.email}`)
+      notify(`${userRoleLabel(res.data.role)} account created for ${res.data.email}.`)
       setForm(initialForm)
     } catch (err) {
-      const data = err.response?.data
-      setError(data?.message || (typeof data === 'string' ? data : 'Failed to create account.'))
+      setError(apiErrorText(err, 'The account could not be created. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -39,16 +40,16 @@ export default function CreateAccountCard() {
     <Card>
       <CardContent>
         <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>
-          Create Account
+          Create account
         </Typography>
         <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.25, mb: 2 }}>
-          Provision Academic Advisor, TDHEP Admin, or Partner University accounts.
+          Create an account for an academic advisor, a TDHEP administrator or a partner university.
         </Typography>
 
         <form onSubmit={handleSubmit}>
           <Stack spacing={2}>
             {error && <Alert severity="error" role="alert">{error}</Alert>}
-            <Grid container spacing={2} alignItems="center">
+            <Grid container spacing={2} sx={{ alignItems: 'center' }}>
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <TextField
                   fullWidth
@@ -89,7 +90,7 @@ export default function CreateAccountCard() {
                   required
                 >
                   <MenuItem value="AcademicAdvisor">Academic advisor</MenuItem>
-                  <MenuItem value="TdhepAdmin">TDHEP admin</MenuItem>
+                  <MenuItem value="TdhepAdmin">TDHEP administrator</MenuItem>
                   <MenuItem value="MobilityUniversity">Partner university</MenuItem>
                 </TextField>
               </Grid>

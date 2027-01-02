@@ -81,7 +81,7 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           <Box sx={{ mt: 3 }}>{children}</Box>
 
           {footer && (
-            <Typography variant="body2" sx={{ mt: 3, color: tokens.inkMuted }}>
+            <Typography component="div" variant="body2" sx={{ mt: 3, color: tokens.inkMuted }}>
               {footer}
             </Typography>
           )}

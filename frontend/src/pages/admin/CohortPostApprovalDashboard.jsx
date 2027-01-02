@@ -7,6 +7,8 @@ import StatCard from '../../components/StatCard';
 import EmptyState from '../../components/EmptyState';
 import { useNotify } from '../../components/SnackbarProvider';
 import { tokens } from '../../theme';
+import { apiErrorText } from '../../utils/apiError';
+import { honorariumStatusLabel, programRoleLabel } from '../../utils/labels';
 import {
   Box,
   Typography,
@@ -92,10 +94,10 @@ export default function CohortPostApprovalDashboard() {
       setReviewDialogOpen(false);
       setSelectedClaimStudent(null);
       setReviewRemark('');
-      notify(`Claim successfully updated to ${data.status}.`);
+      notify(`Claim status updated to ${honorariumStatusLabel(data.status)}.`);
     },
     onError: (err) => {
-      setDialogError(err.response?.data?.message || err.response?.data || 'Failed to submit review.');
+      setDialogError(apiErrorText(err, 'The review could not be saved. Please try again.'));
     },
   });
 
@@ -109,7 +111,7 @@ export default function CohortPostApprovalDashboard() {
 
   const handleSubmitReview = () => {
     if (!selectedClaimStudent?.honorariumClaimId) {
-      setDialogError('No active claim ID found for this student.');
+      setDialogError('This student has not submitted a claim.');
       return;
     }
     if (reviewStatus === 'Rejected' && !reviewRemark.trim()) {
@@ -150,17 +152,18 @@ export default function CohortPostApprovalDashboard() {
     },
     {
       field: 'matricNumber',
-      headerName: 'Matric no.',
+      headerName: 'Matric number',
       width: 120,
       valueGetter: (value, row) => row.matricNumber || '—',
     },
     {
       field: 'assignedRole',
-      headerName: 'Cohort role',
-      width: 140,
+      headerName: 'Delegation role',
+      width: 210,
+      valueFormatter: (value) => programRoleLabel(value || 'Member'),
       renderCell: (params) => (
         <Chip
-          label={params.value || 'Member'}
+          label={params.formattedValue}
           size="small"
           variant="outlined"
         />
@@ -178,8 +181,8 @@ export default function CohortPostApprovalDashboard() {
     },
     {
       field: 'hasSignedLou',
-      headerName: 'LOU',
-      width: 90,
+      headerName: 'Undertaking',
+      width: 120,
       renderCell: (params) =>
         params.value ? (
           <Tooltip title="View Letter of Undertaking">
@@ -193,12 +196,12 @@ export default function CohortPostApprovalDashboard() {
     },
     {
       field: 'flights',
-      headerName: 'Flights (out / return)',
-      width: 140,
+      headerName: 'Flights (departure / return)',
+      width: 200,
       renderCell: (params) => (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
           {params.row.hasOutboundFlight ? (
-            <Tooltip title="View Outbound Ticket">
+            <Tooltip title="View departure ticket">
               <IconButton size="small" color="primary" href={params.row.outboundFlightTicketBlobUrl} target="_blank" rel="noopener noreferrer">
                 <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
               </IconButton>
@@ -208,7 +211,7 @@ export default function CohortPostApprovalDashboard() {
           )}
           <Typography variant="caption" color="text.secondary">/</Typography>
           {params.row.hasReturnFlight ? (
-            <Tooltip title="View Return Ticket">
+            <Tooltip title="View return ticket">
               <IconButton size="small" color="primary" href={params.row.returnFlightTicketBlobUrl} target="_blank" rel="noopener noreferrer">
                 <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
               </IconButton>
@@ -225,7 +228,7 @@ export default function CohortPostApprovalDashboard() {
       width: 100,
       renderCell: (params) =>
         params.value ? (
-          <Tooltip title="View Insurance Document">
+          <Tooltip title="View travel insurance">
             <IconButton size="small" color="primary" href={params.row.insuranceDocumentBlobUrl} target="_blank" rel="noopener noreferrer">
               <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />
             </IconButton>
@@ -240,7 +243,7 @@ export default function CohortPostApprovalDashboard() {
       width: 100,
       renderCell: (params) =>
         params.value ? (
-          <Tooltip title="View UMGlobe Form">
+          <Tooltip title="View UMGlobe Mobility Form">
             <IconButton size="small" color="primary" href={params.row.umGlobeFormBlobUrl} target="_blank" rel="noopener noreferrer">
               <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />
             </IconButton>
@@ -256,7 +259,7 @@ export default function CohortPostApprovalDashboard() {
       renderCell: (params) => (
         <Chip
           icon={params.value ? <CheckCircleIcon sx={{ fontSize: 14 }} /> : <HourglassTopIcon sx={{ fontSize: 14 }} />}
-          label={params.value ? 'Cleared (5/5)' : 'In progress'}
+          label={params.value ? 'Complete (5 of 5)' : 'In progress'}
           color={params.value ? 'success' : 'default'}
           size="small"
           variant="outlined"
@@ -266,18 +269,13 @@ export default function CohortPostApprovalDashboard() {
     {
       field: 'honorariumStatus',
       headerName: 'Honorarium',
-      width: 160,
+      width: 210,
+      valueFormatter: (value) => honorariumStatusLabel(value || 'NotSubmitted'),
       renderCell: (params) => {
-        const statusMap = {
-          Succeeded: { label: 'Succeeded', color: 'success' },
-          Approved: { label: 'Approved', color: 'success' },
-          PendingBendahariApproval: { label: 'Pending Bendahari', color: 'info' },
-          Submitted: { label: 'Needs review', color: 'warning' },
-          Rejected: { label: 'Rejected', color: 'error' },
-          NotSubmitted: { label: 'Not submitted', color: 'default' },
+        const colors = {
+          Succeeded: 'success', Approved: 'success', PendingBendahariApproval: 'info', Submitted: 'warning', Rejected: 'error',
         };
-        const s = statusMap[params.value] || statusMap.NotSubmitted;
-        return <Chip label={s.label} color={s.color} size="small" variant="outlined" />;
+        return <Chip label={params.formattedValue} color={colors[params.value] ?? 'default'} size="small" variant="outlined" />;
       },
     },
     {
@@ -343,7 +341,7 @@ export default function CohortPostApprovalDashboard() {
           <StatCard label="Approved students" value={totalApproved} accentColor="primary.main" icon={PeopleIcon} />
         </Grid>
         <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
-          <StatCard label="Checklists cleared" value={checklistCompleted} accentColor="success.main" icon={TaskAltIcon} />
+          <StatCard label="Checklists complete" value={checklistCompleted} accentColor="success.main" icon={TaskAltIcon} />
         </Grid>
         <Grid size={{ xs: 6, sm: 4, xl: 2 }}>
           <StatCard label="Claims to review" value={claimsSubmitted} accentColor="warning.main" icon={HourglassTopIcon} />
@@ -380,7 +378,7 @@ export default function CohortPostApprovalDashboard() {
       {/* Claim Review Modal Dialog */}
       <Dialog open={reviewDialogOpen} onClose={() => setReviewDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>
-          Honorarium Claim Review: {selectedClaimStudent?.studentName}
+          Honorarium claim review: {selectedClaimStudent?.studentName}
         </DialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
           {dialogError && (
@@ -396,9 +394,9 @@ export default function CohortPostApprovalDashboard() {
               '& dt': { color: tokens.inkMuted }, '& dd': { m: 0 },
             }}
           >
-            <dt>Matric no.</dt><dd>{selectedClaimStudent?.matricNumber || '—'}</dd>
+            <dt>Matric number</dt><dd>{selectedClaimStudent?.matricNumber || '—'}</dd>
             <dt>Email</dt><dd>{selectedClaimStudent?.studentEmail}</dd>
-            <dt>Current status</dt><dd>{selectedClaimStudent?.honorariumStatus}</dd>
+            <dt>Current status</dt><dd>{honorariumStatusLabel(selectedClaimStudent?.honorariumStatus)}</dd>
           </Box>
 
           {/* Consolidated PDF Preview Link */}
@@ -411,7 +409,7 @@ export default function CohortPostApprovalDashboard() {
               rel="noopener noreferrer"
               sx={{ alignSelf: 'flex-start' }}
             >
-              Open claim PDF (new tab)
+              Open claim PDF
             </Button>
           ) : (
             <Alert severity="warning">This claim has no PDF attached.</Alert>
@@ -425,9 +423,9 @@ export default function CohortPostApprovalDashboard() {
               value={reviewStatus}
               onChange={(e) => setReviewStatus(e.target.value)}
             >
-              <FormControlLabel value="PendingBendahariApproval" control={<Radio color="primary" />} label="Verify & Forward to Bendahari" />
-              <FormControlLabel value="Succeeded" control={<Radio color="success" />} label="Mark as Disbursed" />
-              <FormControlLabel value="Rejected" control={<Radio color="error" />} label="Reject Claim" />
+              <FormControlLabel value="PendingBendahariApproval" control={<Radio color="primary" />} label="Verify and forward to Bendahari" />
+              <FormControlLabel value="Succeeded" control={<Radio color="success" />} label="Mark as disbursed" />
+              <FormControlLabel value="Rejected" control={<Radio color="error" />} label="Reject claim" />
             </RadioGroup>
           </FormControl>
 
@@ -435,11 +433,11 @@ export default function CohortPostApprovalDashboard() {
             fullWidth
             multiline
             rows={3}
-            label={reviewStatus === 'Rejected' ? 'Rejection Remark *' : 'Review Remark'}
+            label={reviewStatus === 'Rejected' ? 'Rejection remark' : 'Review remark (optional)'}
             placeholder={
               reviewStatus === 'Rejected'
                 ? 'Explain why the claim was rejected.'
-                : 'Add an optional review remark.'
+                : 'Add a remark for the student.'
             }
             value={reviewRemark}
             onChange={(e) => setReviewRemark(e.target.value)}
@@ -456,7 +454,7 @@ export default function CohortPostApprovalDashboard() {
             onClick={handleSubmitReview}
             loading={reviewMutation.isPending}
           >
-            Confirm Decision
+            Confirm decision
           </Button>
         </DialogActions>
       </Dialog>

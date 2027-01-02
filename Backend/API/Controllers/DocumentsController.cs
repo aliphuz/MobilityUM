@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Services;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -51,7 +52,7 @@ public class DocumentsController : ControllerBase
     [HttpPost("upload")]
     public async Task<IActionResult> Upload(
         Guid applicationId,
-        IFormFile file,
+        IFormFile? file,
         [FromQuery] string documentType = "Passport")
     {
         var application = await _db.MobilityApplications
@@ -61,23 +62,28 @@ public class DocumentsController : ControllerBase
         if (application == null)
             return NotFound("Application not found.");
 
-        if (file == null || file.Length == 0)
-            return BadRequest("File is empty.");
+        var fileError = await UploadValidator.ValidateAsync(file, UploadKind.Document, UploadValidator.DocumentMaxBytes);
+        if (fileError != null)
+            return this.InvalidFile(fileError);
 
-        // Upload to Azure Blob
-        using var stream = file.OpenReadStream();
-        var blobUrl = await _blob.UploadAsync(
-            stream, file.FileName, file.ContentType);
+        var contentType = UploadValidator.ContentTypeFor(file!);
 
-        // Run OCR if it's a passport
+        // Passports are verified before anything is stored.
         OcrResult? ocrResult = null;
-        if (documentType == "Passport")
+        if (string.Equals(documentType, "Passport", StringComparison.OrdinalIgnoreCase))
         {
-            stream.Position = 0;
-            using var ocrStream = file.OpenReadStream();
-            ocrResult = await _ocr.ExtractPassportDataAsync(
-                ocrStream, file.ContentType);
+            using var ocrStream = file!.OpenReadStream();
+            ocrResult = await _ocr.ExtractPassportDataAsync(ocrStream, contentType);
+            if (ocrResult.Failure != OcrFailure.None)
+                return this.DocumentRejected(DocumentCheckResult.FromFailure(ocrResult.Failure));
+            if (!ocrResult.IsPassport)
+                return this.DocumentRejected(new DocumentCheckResult(
+                    DocumentCheckStatus.Mismatch,
+                    "This file does not appear to be a passport. Please upload a clear copy of your passport photo page."));
         }
+
+        using var stream = file!.OpenReadStream();
+        var blobUrl = await _blob.UploadAsync(stream, file.FileName, contentType);
 
         // Save document record (unconfirmed)
         var document = new ApplicationDocument
@@ -113,7 +119,8 @@ public class DocumentsController : ControllerBase
     {
         var document = await _db.ApplicationDocuments
             .FirstOrDefaultAsync(d => d.Id == documentId
-                                   && d.ApplicationId == applicationId);
+                                   && d.ApplicationId == applicationId
+                                   && d.Application.StudentId == CurrentUserId);
 
         if (document == null) return NotFound("Document not found.");
         if (document.IsOcrConfirmed)
@@ -132,7 +139,7 @@ public class DocumentsController : ControllerBase
     public async Task<IActionResult> GetAll(Guid applicationId)
     {
         var documents = await _db.ApplicationDocuments
-            .Where(d => d.ApplicationId == applicationId)
+            .Where(d => d.ApplicationId == applicationId && d.Application.StudentId == CurrentUserId)
             .ToListAsync();
 
         var result = new List<object>();

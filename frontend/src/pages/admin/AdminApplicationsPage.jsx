@@ -10,6 +10,7 @@ import EmptyState from '../../components/EmptyState'
 import { PageSkeleton } from '../../components/Skeletons'
 import { useNotify } from '../../components/SnackbarProvider'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
 import {
   Box, Typography, Button, Table, TableBody, TableCell, TableHead,
   TableRow, Paper, TableContainer, IconButton, Collapse, Stack, Grid,
@@ -18,13 +19,6 @@ import {
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
-
-const apiErrorText = (err, fallback) => {
-  const data = err?.response?.data
-  if (typeof data === 'string' && data) return data
-  if (data?.message) return data.message
-  return fallback
-}
 
 function ApplicationRow({ app, onApprove, onReject, onOverride }) {
   const [open, setOpen] = useState(false)
@@ -78,7 +72,7 @@ function ApplicationRow({ app, onApprove, onReject, onOverride }) {
 
               {!app.studentPassportOcrData && !app.studentTranscriptOcrData && (
                 <Typography variant="body2" color="text.secondary">
-                  This student hasn’t uploaded a passport or transcript yet.
+                  This student has not uploaded a passport or transcript yet.
                 </Typography>
               )}
 
@@ -129,7 +123,7 @@ export default function AdminApplicationsPage() {
       setRejectRemark('')
       notify(vars.approve ? 'Application approved.' : 'Application rejected.')
     },
-    onError: (err) => notify(apiErrorText(err, 'The review wasn’t saved. Try again.'), 'error'),
+    onError: (err) => notify(apiErrorText(err, 'The review could not be saved. Please try again.'), 'error'),
   })
 
   const overrideMutation = useMutation({
@@ -142,7 +136,7 @@ export default function AdminApplicationsPage() {
       setOverrideAppId(null)
       notify('Override saved and added to the approval history.')
     },
-    onError: (err) => notify(apiErrorText(err, 'The override wasn’t saved. Try again.'), 'error'),
+    onError: (err) => notify(apiErrorText(err, 'The override could not be saved. Please try again.'), 'error'),
   })
 
   if (isLoading) return <PageSkeleton />
@@ -158,7 +152,7 @@ export default function AdminApplicationsPage() {
           description="Applications appear here as soon as students submit them."
         />
       ) : (
-        <TableContainer component={Paper} variant="outlined">
+        <TableContainer component={Paper} variant="outlined" sx={{ position: 'relative' }}>
           <Table size="small" sx={{ minWidth: 880 }}>
             <TableHead>
               <TableRow>
@@ -192,7 +186,7 @@ export default function AdminApplicationsPage() {
       <ConfirmDialog
         open={Boolean(approveTarget)}
         title="Approve this application?"
-        description={approveTarget && `${approveTarget.studentName}, ${approveTarget.programName}. The student will be told it’s approved.`}
+        description={approveTarget && `${approveTarget.studentName}, ${approveTarget.programName}. The student will be notified that it has been approved.`}
         confirmLabel="Approve application"
         loading={reviewMutation.isPending}
         onClose={() => setApproveTarget(null)}

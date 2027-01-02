@@ -8,7 +8,7 @@ const errorText = (err) => {
   const data = err.response?.data
   if (typeof data === 'string' && data) return data
   if (data?.message) return data.message
-  return 'We couldn’t create the account. Check the details and try again.'
+  return 'The account could not be created. Please check the details and try again.'
 }
 
 export default function RegisterPage() {

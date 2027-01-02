@@ -5,8 +5,8 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import postApprovalApi from '../../api/postApprovalApi';
-
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+import { apiErrorText } from '../../utils/apiError';
+import { FILE_RULES, takeFile, validateFile } from '../../utils/files';
 
 export default function PostMobilityTab({ programId, assignedRole }) {
   const queryClient = useQueryClient();
@@ -31,43 +31,31 @@ export default function PostMobilityTab({ programId, assignedRole }) {
       queryClient.invalidateQueries({ queryKey: ['group-report', programId] });
       setFile(null);
       setFileError('');
-      setSuccessMessage('Final group experience report uploaded.');
+      setSuccessMessage('Final group report uploaded.');
     },
     onError: (error) => {
-      setFileError(error.response?.data?.message || error.response?.data || 'Could not upload the group report.');
+      setFileError(apiErrorText(error, 'The group report could not be uploaded. Please try again.'));
     },
   });
 
   const handleFileChange = (event) => {
-    const selectedFile = event.target.files?.[0];
+    const selectedFile = takeFile(event);
     if (!selectedFile) return;
-
-    if (selectedFile.type !== 'application/pdf' || !selectedFile.name.toLowerCase().endsWith('.pdf')) {
-      setFileError('Only PDF documents are accepted.');
-      setFile(null);
-      return;
-    }
-
-    if (selectedFile.size > MAX_FILE_SIZE) {
-      setFileError('File size exceeds the 50 MB limit.');
-      setFile(null);
-      return;
-    }
-
-    setFileError('');
+    const problem = validateFile(selectedFile, FILE_RULES.report);
+    setFileError(problem);
     setSuccessMessage('');
-    setFile(selectedFile);
+    setFile(problem ? null : selectedFile);
   };
 
   return (
     <Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 3 }}>
       {!isLeader ? (
         <Alert severity="info">
-          The final group report must be uploaded by the assigned Cohort Leader.
+          The final group report must be uploaded by the student leader of your cohort.
         </Alert>
       ) : (
         <Paper variant="outlined" sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Typography variant="h6" component="h2">Final Group Experience Report</Typography>
+          <Typography variant="h6" component="h2">Final group report</Typography>
           {fileError && <Alert severity="error">{fileError}</Alert>}
           {successMessage && <Alert severity="success">{successMessage}</Alert>}
 
@@ -84,9 +72,9 @@ export default function PostMobilityTab({ programId, assignedRole }) {
             }}
           >
             <DescriptionIcon sx={{ fontSize: 44, color: 'text.secondary', mb: 1 }} />
-            <Typography fontWeight={600}>{file?.name || 'Select Final Group Experience Report PDF'}</Typography>
-            <Typography variant="caption" color="text.secondary" display="block">
-              PDF only • Maximum file size 50 MB
+            <Typography sx={{ fontWeight: 600 }}>{file?.name || 'Select final group report PDF'}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              PDF, up to 50 MB
             </Typography>
             <input type="file" hidden accept="application/pdf,.pdf" onChange={handleFileChange} />
           </Box>
@@ -97,7 +85,7 @@ export default function PostMobilityTab({ programId, assignedRole }) {
             startIcon={uploadMutation.isPending ? <CircularProgress size={18} /> : <UploadFileIcon />}
             onClick={() => file && uploadMutation.mutate(file)}
           >
-            {uploadMutation.isPending ? 'Uploading...' : 'Upload Group Report'}
+            {uploadMutation.isPending ? 'Uploading…' : 'Upload group report'}
           </Button>
         </Paper>
       )}
@@ -105,17 +93,17 @@ export default function PostMobilityTab({ programId, assignedRole }) {
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
           <Box>
-            <Typography variant="h6" component="h2">Submitted Group Report</Typography>
+            <Typography variant="h6" component="h2">Submitted group report</Typography>
             {report?.hasReport && (
               <Typography variant="body2" color="text.secondary">
-                Submitted {report.submittedAt ? new Date(report.submittedAt).toLocaleString() : ''}
+                Submitted {report.submittedAt ? new Date(report.submittedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
               </Typography>
             )}
           </Box>
           {isLoading ? (
             <Skeleton width={180} height={36} />
           ) : isError ? (
-            <Alert severity="error">Could not load the group report.</Alert>
+            <Alert severity="error">The group report could not be loaded.</Alert>
           ) : report?.reportPdfBlobUrl ? (
             <Button
               variant="outlined"
@@ -124,10 +112,10 @@ export default function PostMobilityTab({ programId, assignedRole }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              View Report PDF
+              View report
             </Button>
           ) : (
-            <Typography color="text.secondary">No group report has been uploaded.</Typography>
+            <Typography color="text.secondary">No group report has been submitted.</Typography>
           )}
         </Stack>
       </Paper>

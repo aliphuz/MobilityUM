@@ -60,11 +60,11 @@ test.describe('Honorarium Tab', () => {
     await expect(page.getByText(remark)).toBeVisible();
 
     // 2. Verify PDF upload dropzone is rendered and enabled
-    await expect(page.getByText('Select Consolidated Claim PDF')).toBeVisible();
+    await expect(page.getByText('Select claim PDF')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Resubmit Honorarium Claim' })).toBeVisible();
 
     // Dropzone lock message should NOT be present
-    await expect(page.getByText('You can upload another PDF only if TDHEP rejects this claim.')).not.toBeVisible();
+    await expect(page.getByText('A new PDF can only be submitted if TDHEP rejects this claim.')).not.toBeVisible();
   });
 
   test('PendingBendahariApproval status locks uploads and hides upload dropzone', async ({ page }) => {
@@ -78,8 +78,8 @@ test.describe('Honorarium Tab', () => {
     await expect(page.getByText('Verified by TDHEP. Pending final disbursement from Bendahari UM.')).toBeVisible();
 
     // 2. Verify lock message is displayed and dropzone is hidden
-    await expect(page.getByText('You can upload another PDF only if TDHEP rejects this claim.')).toBeVisible();
-    await expect(page.getByText('Select Consolidated Claim PDF')).not.toBeVisible();
+    await expect(page.getByText('A new PDF can only be submitted if TDHEP rejects this claim.')).toBeVisible();
+    await expect(page.getByText('Select claim PDF')).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit Honorarium Claim' })).toBeDisabled();
   });
 
@@ -93,12 +93,12 @@ test.describe('Honorarium Tab', () => {
     });
 
     // 1. Verify Succeeded alert
-    await expect(page.getByText('Honorarium Claim Succeeded')).toBeVisible();
-    await expect(page.getByText('Your claim has been disbursed.')).toBeVisible();
+    await expect(page.getByText('Honorarium claim disbursed')).toBeVisible();
+    await expect(page.getByText('Your claim has been paid.')).toBeVisible();
 
     // 2. Verify uploads remain locked
-    await expect(page.getByText('You can upload another PDF only if TDHEP rejects this claim.')).toBeVisible();
-    await expect(page.getByText('Select Consolidated Claim PDF')).not.toBeVisible();
+    await expect(page.getByText('A new PDF can only be submitted if TDHEP rejects this claim.')).toBeVisible();
+    await expect(page.getByText('Select claim PDF')).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit Honorarium Claim' })).toBeDisabled();
   });
 });

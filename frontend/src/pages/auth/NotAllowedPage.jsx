@@ -27,7 +27,7 @@ export default function NotAllowedPage() {
     >
       <Card sx={{ width: '100%', maxWidth: 420 }}>
         <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-          <Stack spacing={2.5} alignItems="center" textAlign="center">
+          <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <BlockIcon sx={{ fontSize: 40, color: tokens.error }} />
 
             <Box>

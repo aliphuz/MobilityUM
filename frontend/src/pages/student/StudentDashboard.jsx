@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Routes, Route, useNavigate } from 'react-router-dom'
+import { Routes, Route, useNavigate, Link as RouterLink } from 'react-router-dom'
 import PostApprovalHub from './PostApprovalHub'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Layout from '../../components/Layout'
@@ -13,12 +13,17 @@ import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
+import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import StudentProfile from './StudentProfile'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import StatusBadge from '../../components/StatusBadge'
 import { useNotify } from '../../components/SnackbarProvider'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
+import { applicationStatusLabel, remarkText } from '../../utils/labels'
+import { applicationBlocker } from '../../utils/travelDocuments'
 
 export default function StudentDashboard() {
   return (
@@ -56,13 +61,6 @@ const stackedActionSx = {
   },
 }
 
-const apiErrorText = (e, fallback) => {
-  const data = e?.response?.data
-  if (typeof data === 'string' && data) return data
-  if (data?.message) return data.message
-  return fallback
-}
-
 /* ----------------------------------------------------------------------------
  * Programs
  * ------------------------------------------------------------------------- */
@@ -89,7 +87,11 @@ function ProgramCover({ src, alt }) {
   )
 }
 
-function ProgramCard({ program: p, onApply, applying, disabled }) {
+// Applications stay open until the end of the deadline day.
+const isClosed = (deadline) => Boolean(deadline) && new Date(deadline).getTime() + 24 * 60 * 60 * 1000 <= Date.now()
+
+function ProgramCard({ program: p, onApply, applying, disabled, applied }) {
+  const closed = isClosed(p.applicationDeadline)
   return (
     <Card component="article" sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <ProgramCover src={p.imageUrl} alt="" />
@@ -134,17 +136,33 @@ function ProgramCard({ program: p, onApply, applying, disabled }) {
           </div>
         </Box>
       </CardContent>
-      <CardActions>
-        <Button
-          fullWidth
-          variant="contained"
-          onClick={() => onApply(p.id)}
-          loading={applying}
-          disabled={disabled}
-          aria-label={`Apply to ${p.name}`}
-        >
-          Apply
-        </Button>
+      <CardActions sx={{ flexDirection: 'column', gap: 1, '& > :not(style) ~ :not(style)': { ml: 0 } }}>
+        {applied ? (
+          <>
+            <Button
+              fullWidth
+              variant="outlined"
+              disabled
+              startIcon={<CheckCircleIcon />}
+              aria-label={`Applied to ${p.name}`}
+              sx={{ '&.Mui-disabled': { color: 'success.main', borderColor: 'success.main', bgcolor: 'rgba(31, 122, 77, 0.06)' } }}
+            >
+              Applied
+            </Button>
+            <Button fullWidth size="small" component={RouterLink} to="/student/applications">View application status</Button>
+          </>
+        ) : (
+          <Button
+            fullWidth
+            variant="contained"
+            onClick={() => onApply(p.id)}
+            loading={applying}
+            disabled={disabled || closed}
+            aria-label={closed ? `Applications closed for ${p.name}` : `Apply to ${p.name}`}
+          >
+            {closed ? 'Applications closed' : 'Apply'}
+          </Button>
+        )}
       </CardActions>
     </Card>
   )
@@ -177,6 +195,12 @@ function ProgramsPage() {
     queryFn: () => api.get('/programs').then(r => r.data),
   })
 
+  const { data: applications = [], isLoading: loadingApplications } = useQuery({
+    queryKey: ['myapplications'],
+    queryFn: () => api.get('/applications').then(r => r.data),
+  })
+  const appliedProgramIds = new Set(applications.map(a => a.programId))
+
   const { data: profile } = useQuery({
     queryKey: ['profile'],
     queryFn: () => api.get('/profile').then(r => r.data),
@@ -185,10 +209,11 @@ function ProgramsPage() {
   const applyMutation = useMutation({
     mutationFn: (programId) => api.post('/applications', { programId }),
     onSuccess: () => {
-      queryClient.invalidateQueries(['myapplications'])
-      notify('Application submitted. Track it under My applications.')
+      notify('Application submitted. You can track its progress under My applications.')
+      // Returned so the button stays busy until the card can show "Applied".
+      return queryClient.invalidateQueries({ queryKey: ['myapplications'] })
     },
-    onError: (e) => notify(apiErrorText(e, 'You have already applied, or the application could not be sent.'), 'error'),
+    onError: (e) => notify(apiErrorText(e, 'Your application could not be submitted. Please try again.'), 'error'),
   })
 
   const destinations = ['All', ...new Set(programs.map(p => p.destinationCountry))]
@@ -209,17 +234,13 @@ function ProgramsPage() {
     setDestinationFilter('All')
   }
 
-  const hasPassport = profile?.passportUploaded;
-  const hasVisa = profile?.visaUploaded;
-  const hasMissingOrExpiredDocs = (!hasPassport && !hasVisa) ||
-    (hasPassport && profile?.passportExpiry && new Date(profile.passportExpiry) < new Date()) ||
-    (hasVisa && profile?.visaExpiry && new Date(profile.visaExpiry) < new Date());
+  const blocker = applicationBlocker(profile)
 
   return (
     <>
       <PageHeader title="Programs" subtitle="International mobility programs open for applications." />
 
-      {hasMissingOrExpiredDocs && (
+      {blocker && (
         <Alert
           severity="warning"
           sx={{ mb: 2.5, ...stackedActionSx }}
@@ -229,13 +250,14 @@ function ProgramsPage() {
             </Button>
           }
         >
-          <AlertTitle>Add a valid passport or visa before you apply</AlertTitle>
-          At least one must stay valid for 6 months after the program deadline.
+          <AlertTitle>{blocker.title}</AlertTitle>
+          {blocker.detail}
         </Alert>
       )}
 
       <Box
         role="search"
+        data-tour="programs"
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '2fr 1fr 1fr' },
@@ -283,7 +305,7 @@ function ProgramsPage() {
         <EmptyState
           icon={SearchOffOutlinedIcon}
           title={programs.length === 0 ? 'No programs are open right now' : 'No programs match these filters'}
-          description={programs.length === 0 ? 'New programs appear here as soon as TDHEP publishes them.' : 'Try a different search or clear the filters.'}
+          description={programs.length === 0 ? 'New programs appear here once TDHEP publishes them.' : 'Try a different search or clear the filters.'}
           action={hasFilters && <Button variant="outlined" onClick={clearFilters}>Clear filters</Button>}
         />
       )}
@@ -299,7 +321,8 @@ function ProgramsPage() {
                 program={p}
                 onApply={(id) => applyMutation.mutate(id)}
                 applying={applyMutation.isPending && applyMutation.variables === p.id}
-                disabled={applyMutation.isPending}
+                disabled={applyMutation.isPending || loadingApplications}
+                applied={appliedProgramIds.has(p.id)}
               />
             </Grid>
           ))}
@@ -360,8 +383,8 @@ function ApplicationsPage() {
         {!isLoading && applications.length === 0 && (
           <EmptyState
             icon={AssignmentOutlinedIcon}
-            title="You haven’t applied to a program yet"
-            description="Pick a program to apply to. Its approval steps will show here."
+            title="You have not applied to a program yet"
+            description="Select a program to apply. Its approval progress will be shown here."
             action={<Button variant="contained" onClick={() => navigate('/student/programs')}>Browse programs</Button>}
           />
         )}
@@ -419,11 +442,11 @@ function ApplicationsPage() {
                         }}
                       >
                         <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                          {log.actorName} moved this to {log.toStatus.replace(/_/g, ' ')}
+                          {log.actorName} updated the status to {applicationStatusLabel(log.toStatus)}
                         </Typography>
                         {log.remark && (
                           <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.25 }}>
-                            “{log.remark}”
+                            “{remarkText(log.remark)}”
                           </Typography>
                         )}
                         <Typography variant="caption" component="p" sx={{ mt: 0.25 }}>
@@ -434,27 +457,25 @@ function ApplicationsPage() {
                   </Box>
                 ) : (
                   <Typography variant="body2" sx={{ color: tokens.inkMuted }}>
-                    No decisions yet. Each review will be listed here.
+                    No decisions have been recorded yet.
                   </Typography>
                 )}
 
                 {app.status === 'Approved' && (
-                  <Alert
-                    severity="success"
-                    sx={{ mt: 3, ...stackedActionSx }}
-                    action={
+                  <Alert severity="success" sx={{ mt: 3 }}>
+                    <AlertTitle>Your application has been approved</AlertTitle>
+                    Complete your pre-departure checklist, submit your honorarium claim and check in daily from the post-approval hub.
+                    <Box sx={{ mt: 1.5 }}>
                       <Button
-                        color="inherit"
-                        size="small"
-                        onClick={() => navigate(`/student/applications/${app.id}/post-approval`)}
-                        sx={{ whiteSpace: 'nowrap' }}
+                        variant="contained"
+                        component={RouterLink}
+                        to={`/student/applications/${app.id}/post-approval`}
+                        endIcon={<ArrowForwardIcon />}
+                        sx={{ width: { xs: '100%', sm: 'auto' } }}
                       >
                         Open post-approval hub
                       </Button>
-                    }
-                  >
-                    <AlertTitle>Your application is approved</AlertTitle>
-                    Complete the pre-departure checklist and submit your honorarium claim.
+                    </Box>
                   </Alert>
                 )}
               </CardContent>

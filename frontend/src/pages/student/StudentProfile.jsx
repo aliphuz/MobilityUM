@@ -3,16 +3,22 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../api/axios'
 import PageHeader from '../../components/PageHeader'
+import DocumentCard from '../../components/profile/DocumentCard'
+import PassportDetailsForm from '../../components/profile/PassportDetailsForm'
+import VisaDetailsForm from '../../components/profile/VisaDetailsForm'
+import TranscriptDetailsForm from '../../components/profile/TranscriptDetailsForm'
 import { PageSkeleton } from '../../components/Skeletons'
 import { useNotify } from '../../components/SnackbarProvider'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
+import { FILE_RULES, acceptFor, takeFile, validateFile } from '../../utils/files'
+import { isPassportReady, isVisaReady } from '../../utils/travelDocuments'
 import {
-  Avatar, Box, Button, Card, CardContent, Chip,
+  Avatar, Box, Button, Card, CardContent,
   Grid, IconButton,
-  Paper, Stack, TextField, Typography, Alert, Link,
+  Paper, TextField, Typography, Alert,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow
 } from '@mui/material'
-import UploadFileIcon from '@mui/icons-material/UploadFile'
 import CameraAltIcon from '@mui/icons-material/CameraAlt'
 import EditIcon from '@mui/icons-material/Edit'
 import SaveIcon from '@mui/icons-material/Save'
@@ -20,16 +26,11 @@ import CancelIcon from '@mui/icons-material/Cancel'
 import BadgeIcon from '@mui/icons-material/Badge'
 import ArticleIcon from '@mui/icons-material/Article'
 import FlightIcon from '@mui/icons-material/Flight'
-import DeleteIcon from '@mui/icons-material/Delete'
-import AddIcon from '@mui/icons-material/Add'
+
+const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000
+const SEX_LABELS = { M: 'Male', F: 'Female', X: 'Unspecified' }
 
 const formatDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
-const apiErrorText = (err, fallback) => {
-  const data = err?.response?.data
-  if (typeof data === 'string' && data) return data
-  if (data?.message) return data.message
-  return fallback
-}
 
 function SectionTitle({ children, icon: Icon }) {
   return (
@@ -40,27 +41,36 @@ function SectionTitle({ children, icon: Icon }) {
   )
 }
 
-function DocStatus({ uploaded }) {
+/** Read-only details of a document, with an edit action. */
+function DetailsCard({ title, rows, onEdit, children }) {
   return (
-    <Chip size="small" variant="outlined" color={uploaded ? 'success' : 'default'} label={uploaded ? 'Uploaded' : 'Not uploaded'} />
+    <Card component="section" aria-label={title} sx={{ mt: 3, p: { xs: 2, sm: 3 } }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 1 }}>
+        <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>{title}</Typography>
+        <Button variant="outlined" color="inherit" size="small" startIcon={<EditIcon />} onClick={onEdit}>Edit</Button>
+      </Box>
+      <TableContainer component={Paper} variant="outlined">
+        <Table size="small">
+          <TableBody>
+            {rows.map(([label, value]) => (
+              <TableRow key={label}>
+                <TableCell component="th" scope="row" sx={{ color: tokens.inkMuted, width: { xs: 130, sm: 220 } }}>{label}</TableCell>
+                <TableCell>{value ?? '—'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      {children}
+    </Card>
   )
 }
 
-/** Label/value rows for confirmed document details. */
-function DetailRows({ rows }) {
+function ReviewNotice({ children, onReview }) {
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small">
-        <TableBody>
-          {rows.map(([label, value]) => (
-            <TableRow key={label}>
-              <TableCell component="th" scope="row" sx={{ color: tokens.inkMuted, width: { xs: 130, sm: 220 } }}>{label}</TableCell>
-              <TableCell>{value || '—'}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <Alert severity="warning" sx={{ mt: 3 }} action={<Button color="inherit" size="small" onClick={onReview}>Complete details</Button>}>
+      {children}
+    </Alert>
   )
 }
 
@@ -69,7 +79,7 @@ export default function StudentProfile() {
   const queryClient = useQueryClient()
   const notify = useNotify()
 
-  const { data: profile, isLoading } = useQuery({
+  const { data: profile, isLoading, isError, refetch } = useQuery({
     queryKey: ['profile'],
     queryFn: () => api.get('/profile').then(r => r.data),
   })
@@ -79,18 +89,15 @@ export default function StudentProfile() {
   const [infoForm, setInfoForm] = useState({
     matricNumber: '', phoneNumber: '', faculty: '', programme: '', currentYear: '', advisorEmail: ''
   })
-  const [, setPassportForm] = useState({ passportNumber: '', passportNationality: '', passportExpiry: '' })
-  const [visaForm, setVisaForm] = useState({ visaType: '', visaExpiry: '' })
-  const [passportFile, setPassportFile] = useState(null)
-  const [visaFile, setVisaFile] = useState(null)
-  const [transcriptFile, setTranscriptFile] = useState(null)
-  
-  const [passportOcrDraft, setPassportOcrDraft] = useState(null)
-  const [transcriptOcrDraft, setTranscriptOcrDraft] = useState(null)
+  // Per document: 'open' or 'closed' once the student chooses; undefined opens the form only when details are missing.
+  const [forms, setForms] = useState({})
+  // Changes after each upload, so a form always restarts from the newly read details.
+  const [uploadCounts, setUploadCounts] = useState({})
+  const [sixMonthsFromNow] = useState(() => new Date(Date.now() + SIX_MONTHS_MS))
 
-  // Copy the loaded profile into the form state whenever a new profile arrives.
+  // Copy the loaded profile into the form, but never over changes the student is still making.
   const [syncedProfile, setSyncedProfile] = useState(null)
-  if (profile && profile !== syncedProfile) {
+  if (profile && profile !== syncedProfile && !editMode) {
     setSyncedProfile(profile)
     setInfoForm({
       matricNumber: profile.matricNumber || '',
@@ -100,175 +107,99 @@ export default function StudentProfile() {
       currentYear: profile.currentYear || '',
       advisorEmail: profile.advisorEmail || ''
     })
-
-    setPassportForm({
-      passportNumber: profile.passportNumber || '',
-      passportNationality: profile.passportNationality || '',
-      passportExpiry: profile.passportExpiry ? profile.passportExpiry.split('T')[0] : ''
-    })
-
-    setVisaForm({
-      visaType: profile.visaType || '',
-      visaExpiry: profile.visaExpiry ? profile.visaExpiry.split('T')[0] : ''
-    })
   }
 
-  const showMessage = (type, text) => notify(text, type)
+  const refreshProfile = () => queryClient.invalidateQueries({ queryKey: ['profile'] })
+  const setForm = (name, state) => setForms((current) => ({ ...current, [name]: state }))
 
   const updateProfileMutation = useMutation({
-    mutationFn: () => api.put('/profile', {
-      matricNumber: infoForm.matricNumber || null,
-      phoneNumber: infoForm.phoneNumber || null,
-      faculty: infoForm.faculty || null,
-      programme: infoForm.programme || null,
-      currentYear: infoForm.currentYear || null,
-      advisorEmail: infoForm.advisorEmail || null,
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['profile'])
+    mutationFn: () => api.put('/profile', Object.fromEntries(
+      Object.entries(infoForm).map(([key, value]) => [key, value.trim() || null]),
+    )),
+    onSuccess: async () => {
+      await refreshProfile()
       setEditMode(false)
-      showMessage('success', 'Profile saved.')
+      notify('Profile saved.')
     },
-    onError: (err) => showMessage('error', apiErrorText(err, 'Your profile wasn’t saved. Try again.')),
+    onError: (err) => notify(apiErrorText(err, 'Your profile could not be saved. Please try again.'), 'error'),
   })
 
   const uploadProfilePhotoMutation = useMutation({
     mutationFn: () => {
       const fd = new FormData()
       fd.append('file', profilePhotoFile)
-      return api.post('/profile/photo', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      })
+      return api.post('/profile/photo', fd)
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['profile'])
+      refreshProfile()
       setProfilePhotoFile(null)
-      showMessage('success', 'Profile photo uploaded.')
+      notify('Profile photo updated.')
     },
-    onError: () => showMessage('error', 'The photo didn’t upload. Try a JPG or PNG.'),
+    onError: (err) => notify(apiErrorText(err, 'The photo could not be uploaded. Please try again.'), 'error'),
   })
 
-  const uploadPassportMutation = useMutation({
-    mutationFn: () => {
-      const fd = new FormData()
-      fd.append('file', passportFile)
-      return api.post('/profile/passport', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      })
-    },
-    onSuccess: (res) => {
-      queryClient.invalidateQueries(['profile'])
-      setPassportFile(null)
-      showMessage('success', 'Passport uploaded. Check the details we read from it below.')
-      
-      const ext = res.data?.ocrData || {}
-      setPassportOcrDraft({
-        passportNumber: ext.documentNumber ?? '',
-        passportNationality: ext.countryRegion ?? '',
-        passportExpiry: ext.expiryDate ? ext.expiryDate.split('T')[0] : '',
-        firstName: ext.firstName ?? '',
-        lastName: ext.lastName ?? '',
-        dateOfBirth: ext.dateOfBirth ? ext.dateOfBirth.split('T')[0] : '',
-        sex: ext.sex ?? '',
-      })
-    },
-    onError: () => showMessage('error', 'The passport didn’t upload. Use a clear image or PDF and try again.'),
-  })
+  const handlePhotoSelect = (event) => {
+    const file = takeFile(event)
+    if (!file) return
+    const problem = validateFile(file, FILE_RULES.image)
+    if (problem) notify(problem, 'error')
+    setProfilePhotoFile(problem ? null : file)
+  }
 
-  const confirmPassportMutation = useMutation({
-    mutationFn: (draft) => api.put('/profile/passport', {
-      passportNumber: draft.passportNumber || null,
-      passportNationality: draft.passportNationality || null,
-      passportExpiry: draft.passportExpiry || null,
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['profile'])
-      setPassportOcrDraft(null)
-      showMessage('success', 'Passport details saved.')
-    },
-    onError: () => showMessage('error', 'Passport details weren’t saved. Try again.'),
-  })
-
-  const uploadVisaMutation = useMutation({
-    mutationFn: () => {
-      const fd = new FormData()
-      fd.append('file', visaFile)
-      return api.post('/profile/visa', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      })
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries(['profile'])
-      setVisaFile(null)
-      showMessage('success', 'Visa uploaded.')
-    },
-    onError: () => showMessage('error', 'The visa didn’t upload. Use a clear image or PDF and try again.'),
-  })
-
-  // Not wired to the UI yet; kept for the visa details form.
-  // eslint-disable-next-line no-unused-vars
-  const updateVisaMutation = useMutation({
-    mutationFn: () => api.put('/profile/visa', {
-      visaType: visaForm.visaType || null,
-      visaExpiry: visaForm.visaExpiry || null,
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['profile'])
-      showMessage('success', 'Visa details saved.')
-    },
-    onError: () => showMessage('error', 'Visa details weren’t saved. Try again.'),
-  })
-
-  const uploadTranscriptMutation = useMutation({
-    mutationFn: () => {
-      const fd = new FormData()
-      fd.append('file', transcriptFile)
-      return api.post('/profile/transcript', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      })
-    },
-    onSuccess: (res) => {
-      queryClient.invalidateQueries(['profile'])
-      setTranscriptFile(null)
-      showMessage('success', 'Transcript uploaded. Check the details we read from it below.')
-      if (res.data?.ocrData) {
-        const ext = res.data.ocrData
-        setTranscriptOcrDraft({
-          studentName: ext.studentName ?? '',
-          matricNumber: ext.matricNumber ?? '',
-          cgpa: ext.cgpa ?? '',
-          semesters: ext.semesters ?? []
-        })
-      }
-    },
-    onError: () => showMessage('error', 'The transcript didn’t upload. Use a clear image or PDF and try again.'),
-  })
-
-  const confirmTranscriptMutation = useMutation({
-    mutationFn: (draft) => api.put('/profile/transcript', draft),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['profile'])
-      setTranscriptOcrDraft(null)
-      showMessage('success', 'Transcript details saved.')
-    },
-    onError: () => showMessage('error', 'Transcript details weren’t saved. Try again.'),
-  })
-
-  const [sixMonthsFromNow] = useState(() => new Date(Date.now() + 6 * 30 * 24 * 60 * 60 * 1000))
+  const uploadDocument = (name, title) => async (file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    try {
+      await api.post(`/profile/${name}`, fd)
+    } catch (err) {
+      throw new Error(apiErrorText(err, `The ${name} could not be uploaded. Please try again.`), { cause: err })
+    }
+    await refreshProfile()
+    setForm(name, 'open')
+    setUploadCounts((current) => ({ ...current, [name]: (current[name] ?? 0) + 1 }))
+    notify(`${title} uploaded. Please confirm the details below.`)
+  }
 
   if (isLoading) return <PageSkeleton blocks={2} />
+  if (isError || !profile) {
+    return (
+      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => refetch()}>Try again</Button>}>
+        Your profile could not be loaded.
+      </Alert>
+    )
+  }
+
+  const needs = {
+    passport: profile.passportUploaded && !isPassportReady(profile),
+    visa: profile.visaUploaded && !isVisaReady(profile),
+    transcript: profile.transcriptUploaded && !profile.transcriptOcrConfirmed,
+  }
+  const isOpen = (name) => (forms[name] ? forms[name] === 'open' : needs[name])
+  const formProps = (name, title) => ({
+    profile,
+    scrollIntoView: forms[name] === 'open',
+    onCancel: () => setForm(name, 'closed'),
+    onSaved: async () => {
+      await refreshProfile()
+      setForm(name, undefined)
+      notify(`${title} details saved.`)
+    },
+  })
+  const passport = profile.passportOcrData ?? {}
+  const transcript = profile.transcriptOcrData ?? {}
+  const expiresSoon = (date) => Boolean(date) && new Date(date) < sixMonthsFromNow
 
   return (
     <>
       <PageHeader
         title="My profile"
-        subtitle="Upload your documents once. Every application you make uses them."
+        subtitle="Your details and documents are used for every application you submit."
       />
 
       <Box sx={{ maxWidth: 960 }}>
-        {!profile?.advisorEmail && (
+        {!profile.advisorEmail && (
           <Alert severity="warning" sx={{ mb: 3 }}>
-            Add your academic advisor’s email under Student information so they can review your applications.
+            Please add your academic advisor’s email address under Student information. Long-term applications require their review.
           </Alert>
         )}
 
@@ -279,10 +210,10 @@ export default function StudentProfile() {
                 <Box sx={{ position: 'relative', width: 96, height: 96 }}>
                   <Avatar
                     src={profile?.profilePhotoUrl || undefined}
-                    alt={profile?.fullName || "Student Profile"}
+                    alt={user?.name || 'Student'}
                     sx={{ width: 96, height: 96, fontSize: 30, fontWeight: 600, bgcolor: 'background.default', color: 'text.primary', border: `1px solid ${tokens.line}` }}
                   >
-                    {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : "S"} 
+                    {(user?.name || 'S').charAt(0).toUpperCase()} 
                   </Avatar>
                   <IconButton
                     component="label"
@@ -294,8 +225,8 @@ export default function StudentProfile() {
                     <input
                       hidden
                       type="file"
-                      accept="image/*"
-                      onChange={e => setProfilePhotoFile(e.target.files?.[0] || null)}
+                      accept={acceptFor(FILE_RULES.image)}
+                      onChange={handlePhotoSelect}
                     />
                   </IconButton>
                 </Box>
@@ -303,7 +234,7 @@ export default function StudentProfile() {
               <Grid size="grow" sx={{ minWidth: 220 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
                   <Box>
-                    <Typography variant="h3" component="p" sx={{ fontSize: 18 }}>{profile?.fullName}</Typography>
+                    <Typography variant="h3" component="p" sx={{ fontSize: 18 }}>{user?.name}</Typography>
                     <Typography variant="body2" color="text.secondary">{user?.email}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', gap: 1 }}>
@@ -317,7 +248,7 @@ export default function StudentProfile() {
                   </Box>
                 </Box>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  Advisor: {profile?.advisorEmail || 'not added yet'}
+                  Advisor: {profile?.advisorEmail || 'Not provided'}
                   {profile?.advisorEmail && ` (${(profile?.advisorStatus || 'Pending').toLowerCase()})`}
                 </Typography>
               </Grid>
@@ -339,14 +270,13 @@ export default function StudentProfile() {
           </CardContent>
         </Card>
 
-        <Card sx={{ mb: 3 }}>
+        <Card sx={{ mb: 3 }} data-tour="student-information">
           <CardContent>
             <SectionTitle icon={BadgeIcon}>Student information</SectionTitle>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
-                  size="small"
                   label="Matric number"
                   value={infoForm.matricNumber}
                   disabled={!editMode}
@@ -356,7 +286,6 @@ export default function StudentProfile() {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
-                  size="small"
                   label="Phone number"
                   value={infoForm.phoneNumber}
                   disabled={!editMode}
@@ -366,7 +295,6 @@ export default function StudentProfile() {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
-                  size="small"
                   label="Faculty"
                   value={infoForm.faculty}
                   disabled={!editMode}
@@ -376,7 +304,6 @@ export default function StudentProfile() {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
-                  size="small"
                   label="Programme"
                   value={infoForm.programme}
                   disabled={!editMode}
@@ -386,7 +313,6 @@ export default function StudentProfile() {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
-                  size="small"
                   label="Current year"
                   value={infoForm.currentYear}
                   disabled={!editMode}
@@ -396,7 +322,6 @@ export default function StudentProfile() {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
-                  size="small"
                   label="Academic advisor email"
                   type="email"
                   value={infoForm.advisorEmail}
@@ -420,7 +345,7 @@ export default function StudentProfile() {
                   variant="outlined"
                   color="inherit"
                   startIcon={<CancelIcon />}
-                  onClick={() => setEditMode(false)}
+                  onClick={() => { setEditMode(false); setSyncedProfile(null) }}
                 >
                   Cancel
                 </Button>
@@ -431,470 +356,107 @@ export default function StudentProfile() {
 
         <Typography variant="h2" sx={{ fontSize: 18, mb: 0.5 }}>Documents</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          You need a valid passport or visa to apply. It must stay valid for 6 months after the program deadline.
+          A passport or visa is required to apply. It must remain valid for at least 6 months after the program deadline.
+          Each file is checked automatically when it is uploaded.
         </Typography>
 
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 4 }}>
-            <Card sx={{ height: '100%' }}>
-              <CardContent>
-                <SectionTitle icon={FlightIcon}>Passport</SectionTitle>
-                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
-<DocStatus uploaded={profile?.passportUploaded} />
-                  {profile?.passportExpiry && (
-                    <Typography variant="caption" color={new Date(profile.passportExpiry) < sixMonthsFromNow ? 'warning.main' : 'text.secondary'}>
-                      Expires {formatDate(profile.passportExpiry)}
-                    </Typography>
-                  )}
-                </Stack>
-                {profile?.passportExpiry && new Date(profile.passportExpiry) < sixMonthsFromNow && (
-                  <Alert severity="warning" sx={{ mb: 2 }}>
-                    Expires within 6 months. Renew it before you apply.
-                  </Alert>
-                )}
-                <Box sx={{ mb: 2 }}>
-                  <Button variant="outlined" color="inherit" component="label" startIcon={<UploadFileIcon />} fullWidth sx={{ mb: 1 }}>
-                    {passportFile ? 'Choose a different file' : profile?.passportUploaded ? 'Choose new passport file' : 'Choose passport file'}
-                    <input
-                      type="file"
-                      hidden
-                      accept="image/*,.pdf"
-                      onChange={e => setPassportFile(e.target.files?.[0] || null)}
-                    />
-                  </Button>
-                  {passportFile && <Typography variant="caption" color="text.secondary" display="block" sx={{ wordBreak: 'break-all' }}>{passportFile.name}</Typography>}
-                </Box>
-                <Stack spacing={1}>
-                  <Button
-                    variant="contained"
-                    disabled={!passportFile}
-                    loading={uploadPassportMutation.isPending}
-                    onClick={() => uploadPassportMutation.mutate()}
-                  >
-                    Upload and read passport
-                  </Button>
-                </Stack>
-                {profile?.passportBlobUrl && (
-                  <Link href={profile.passportBlobUrl} target="_blank" rel="noopener noreferrer" variant="body2" sx={{ display: 'inline-block', mt: 2 }}>
-                    Open current file
-                  </Link>
-                )}
-              </CardContent>
-            </Card>
+            <DocumentCard
+              title="Passport" icon={FlightIcon} tourId="passport"
+              hint="The photo page, including the two lines of text at the bottom."
+              uploaded={profile.passportUploaded} needsReview={needs.passport}
+              expiry={profile.passportExpiry} expiresSoon={expiresSoon(profile.passportExpiry)}
+              fileUrl={profile.passportBlobUrl} onUpload={uploadDocument('passport', 'Passport')}
+            />
           </Grid>
-
           <Grid size={{ xs: 12, md: 4 }}>
-            <Card sx={{ height: '100%' }}>
-              <CardContent>
-                <SectionTitle icon={FlightIcon}>Visa</SectionTitle>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
-<DocStatus uploaded={profile?.visaUploaded} />
-                  {profile?.visaExpiry && (
-                    <Typography variant="caption" color={new Date(profile.visaExpiry) < sixMonthsFromNow ? 'warning.main' : 'text.secondary'}>
-                      Expires {formatDate(profile.visaExpiry)}
-                    </Typography>
-                  )}
-                </Stack>
-                {profile?.visaExpiry && new Date(profile.visaExpiry) < sixMonthsFromNow && (
-                  <Alert severity="warning" sx={{ mb: 2 }}>
-                    Expires within 6 months. Renew it before you apply.
-                  </Alert>
-                )}
-                <Box sx={{ mb: 2 }}>
-                  <Button variant="outlined" color="inherit" component="label" startIcon={<UploadFileIcon />} fullWidth sx={{ mb: 1 }}>
-                    {visaFile ? 'Choose a different file' : profile?.visaUploaded ? 'Choose new visa file' : 'Choose visa file'}
-                    <input
-                      type="file"
-                      hidden
-                      accept="image/*,.pdf"
-                      onChange={e => setVisaFile(e.target.files?.[0] || null)}
-                    />
-                  </Button>
-                  {visaFile && <Typography variant="caption" color="text.secondary" display="block" sx={{ wordBreak: 'break-all' }}>{visaFile.name}</Typography>}
-                </Box>
-                <Stack spacing={1}>
-                  <Button
-                    variant="contained"
-                    disabled={!visaFile}
-                    loading={uploadVisaMutation.isPending}
-                    onClick={() => uploadVisaMutation.mutate()}
-                  >
-                    Upload visa
-                  </Button>
-                </Stack>
-                {profile?.visaBlobUrl && (
-                  <Link href={profile.visaBlobUrl} target="_blank" rel="noopener noreferrer" variant="body2" sx={{ display: 'inline-block', mt: 2 }}>
-                    Open current file
-                  </Link>
-                )}
-              </CardContent>
-            </Card>
+            <DocumentCard
+              title="Visa" icon={FlightIcon}
+              hint="Your visa or entry permit, if the destination requires one."
+              uploaded={profile.visaUploaded} needsReview={needs.visa}
+              expiry={profile.visaExpiry} expiresSoon={expiresSoon(profile.visaExpiry)}
+              fileUrl={profile.visaBlobUrl} onUpload={uploadDocument('visa', 'Visa')}
+            />
           </Grid>
-
           <Grid size={{ xs: 12, md: 4 }}>
-            <Card sx={{ height: '100%' }}>
-              <CardContent>
-                <SectionTitle icon={ArticleIcon}>Transcript</SectionTitle>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
-<DocStatus uploaded={profile?.transcriptUploaded} />
-                </Stack>
-                <Box sx={{ mb: 2 }}>
-                  <Button variant="outlined" color="inherit" component="label" startIcon={<UploadFileIcon />} fullWidth sx={{ mb: 1 }}>
-                    {transcriptFile ? 'Choose a different file' : profile?.transcriptUploaded ? 'Choose new transcript file' : 'Choose transcript file'}
-                    <input
-                      type="file"
-                      hidden
-                      accept="image/*,.pdf"
-                      onChange={e => setTranscriptFile(e.target.files?.[0] || null)}
-                    />
-                  </Button>
-                  {transcriptFile && <Typography variant="caption" color="text.secondary" display="block" sx={{ wordBreak: 'break-all' }}>{transcriptFile.name}</Typography>}
-                </Box>
-                <Button
-                  variant="contained"
-                  disabled={!transcriptFile}
-                  loading={uploadTranscriptMutation.isPending}
-                  onClick={() => uploadTranscriptMutation.mutate()}
-                  fullWidth
-                >
-                  Upload and read transcript
-                </Button>
-                {profile?.transcriptBlobUrl && (
-                  <Link href={profile.transcriptBlobUrl} target="_blank" rel="noopener noreferrer" variant="body2" sx={{ display: 'inline-block', mt: 2 }}>
-                    Open current file
-                  </Link>
-                )}
-              </CardContent>
-            </Card>
+            <DocumentCard
+              title="Transcript" icon={ArticleIcon}
+              hint="Your latest official transcript or examination results."
+              uploaded={profile.transcriptUploaded} needsReview={needs.transcript}
+              fileUrl={profile.transcriptBlobUrl} onUpload={uploadDocument('transcript', 'Transcript')}
+            />
           </Grid>
         </Grid>
 
-        {/* Passport OCR Edit Form */}
-        {passportOcrDraft && (
-          <Card component="section" sx={{ mt: 3, p: { xs: 2, sm: 3 }, borderColor: 'primary.main' }}>
-            <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Check your passport details</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, mb: 2.5 }}>
-              We read these from your upload. Correct anything that’s wrong, then save.
-            </Typography>
-            <Grid container spacing={2} mb={3}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="First name"
-                  value={passportOcrDraft.firstName}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, firstName: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Last name"
-                  value={passportOcrDraft.lastName}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, lastName: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Passport number"
-                  value={passportOcrDraft.passportNumber}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, passportNumber: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Date of birth"
-                  type="date"
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  value={passportOcrDraft.dateOfBirth}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, dateOfBirth: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Expiry date"
-                  type="date"
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  value={passportOcrDraft.passportExpiry}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, passportExpiry: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Nationality"
-                  value={passportOcrDraft.passportNationality}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, passportNationality: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Sex"
-                  value={passportOcrDraft.sex}
-                  onChange={(e) => setPassportOcrDraft(prev => ({ ...prev, sex: e.target.value }))}
-                />
-              </Grid>
-            </Grid>
-            <Stack direction="row" spacing={2}>
-              <Button
-                variant="contained"
-                color="primary"
-                onClick={() => confirmPassportMutation.mutate(passportOcrDraft)}
-                loading={confirmPassportMutation.isPending}
-              >
-                Save passport details
-              </Button>
-              <Button variant="outlined" color="inherit" onClick={() => setPassportOcrDraft(null)}>
-                Cancel
-              </Button>
-            </Stack>
-          </Card>
-        )}
-
-        {/* Read-Only Confirmed Passport details */}
-        {profile?.passportOcrConfirmed && !passportOcrDraft && (
-          <Card component="section" sx={{ mt: 3, p: { xs: 2, sm: 3 } }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 1 }}>
-              <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Passport details</Typography>
-              <Button
-                variant="outlined"
-                color="inherit"
-                size="small"
-                startIcon={<EditIcon />}
-                onClick={() => setPassportOcrDraft({
-                  passportNumber: profile.passportNumber ?? '',
-                  passportNationality: profile.passportNationality ?? '',
-                  passportExpiry: profile.passportExpiry ? profile.passportExpiry.split('T')[0] : '',
-                  firstName: profile.passportOcrData?.firstName ?? profile.fullName?.split(' ')[0] ?? '',
-                  lastName: profile.passportOcrData?.lastName ?? profile.fullName?.split(' ').slice(1).join(' ') ?? '',
-                  dateOfBirth: profile.passportOcrData?.dateOfBirth ? profile.passportOcrData.dateOfBirth.split('T')[0] : '',
-                  sex: profile.passportOcrData?.sex ?? '',
-                })}
-              >
-                Edit
-              </Button>
-            </Box>
-            <DetailRows rows={[
-              ['First name', profile.passportOcrData?.firstName || profile.fullName?.split(' ')[0]],
-              ['Last name', profile.passportOcrData?.lastName || profile.fullName?.split(' ').slice(1).join(' ')],
+        {isOpen('passport') ? (
+          <PassportDetailsForm key={uploadCounts.passport ?? 0} {...formProps('passport', 'Passport')} />
+        ) : needs.passport ? (
+          <ReviewNotice onReview={() => setForm('passport', 'open')}>Your passport details are incomplete. Applications cannot be submitted until they are saved.</ReviewNotice>
+        ) : profile.passportUploaded && (
+          <DetailsCard
+            title="Passport details"
+            onEdit={() => setForm('passport', 'open')}
+            rows={[
+              ['First name', passport.firstName],
+              ['Last name', passport.lastName],
               ['Passport number', profile.passportNumber],
-              ['Date of birth', profile.passportOcrData?.dateOfBirth && formatDate(profile.passportOcrData.dateOfBirth)],
-              ['Expiry date', profile.passportExpiry && formatDate(profile.passportExpiry)],
+              ['Date of birth', formatDate(passport.dateOfBirth)],
+              ['Expiry date', formatDate(profile.passportExpiry)],
               ['Nationality', profile.passportNationality],
-              ['Sex', profile.passportOcrData?.sex],
-            ]} />
-          </Card>
+              ['Sex', SEX_LABELS[passport.sex]],
+            ]}
+          />
         )}
 
-        {/* Transcript OCR Edit Form */}
-        {transcriptOcrDraft && (
-          <Card component="section" sx={{ mt: 3, p: { xs: 2, sm: 3 }, borderColor: 'primary.main' }}>
-            <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Check your transcript details</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, mb: 2.5 }}>
-              We read these from your upload. Correct anything that’s wrong, then save.
-            </Typography>
-            <Grid container spacing={2} mb={3}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Student name"
-                  value={transcriptOcrDraft.studentName}
-                  onChange={(e) => setTranscriptOcrDraft(prev => ({ ...prev, studentName: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Matric number"
-                  value={transcriptOcrDraft.matricNumber}
-                  onChange={(e) => setTranscriptOcrDraft(prev => ({ ...prev, matricNumber: e.target.value }))}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="CGPA"
-                  type="number"
-                  slotProps={{ htmlInput: { step: 0.01, min: 0, max: 4 } }}
-                  value={transcriptOcrDraft.cgpa}
-                  onChange={(e) => setTranscriptOcrDraft(prev => ({ ...prev, cgpa: parseFloat(e.target.value) || 0 }))}
-                />
-              </Grid>
-            </Grid>
-
-            <Box sx={{ mb: 3 }}>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 1 }}>Semesters</Typography>
-              <TableContainer component={Paper} variant="outlined">
-                <Table size="small" sx={{ minWidth: 480 }}>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ width: 48 }}>#</TableCell>
-                      <TableCell>Year</TableCell>
-                      <TableCell>Semester</TableCell>
-                      <TableCell>GPA</TableCell>
-                      <TableCell sx={{ width: 80 }} align="center">Remove</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {transcriptOcrDraft.semesters.map((sem, index) => (
-                      <TableRow key={index}>
-                        <TableCell>{index + 1}</TableCell>
-                        <TableCell>
-                          <TextField
-                            size="small"
-                            slotProps={{ htmlInput: { 'aria-label': `Semester ${index + 1} year` } }}
-                            value={sem.year}
-                            onChange={(e) => {
-                              const newSems = [...transcriptOcrDraft.semesters];
-                              newSems[index] = { ...newSems[index], year: e.target.value };
-                              setTranscriptOcrDraft(prev => ({ ...prev, semesters: newSems }));
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <TextField
-                            size="small"
-                            slotProps={{ htmlInput: { 'aria-label': `Semester ${index + 1} name` } }}
-                            value={sem.semester}
-                            onChange={(e) => {
-                              const newSems = [...transcriptOcrDraft.semesters];
-                              newSems[index] = { ...newSems[index], semester: e.target.value };
-                              setTranscriptOcrDraft(prev => ({ ...prev, semesters: newSems }));
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <TextField
-                            size="small"
-                            type="number"
-                            slotProps={{ htmlInput: { step: 0.01, min: 0, max: 4, 'aria-label': `Semester ${index + 1} GPA` } }}
-                            value={sem.gpa}
-                            onChange={(e) => {
-                              const newSems = [...transcriptOcrDraft.semesters];
-                              newSems[index] = { ...newSems[index], gpa: parseFloat(e.target.value) || 0 };
-                              setTranscriptOcrDraft(prev => ({ ...prev, semesters: newSems }));
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell align="center">
-                          <IconButton
-                            color="error"
-                            size="small"
-                            aria-label={`Remove semester ${index + 1}`}
-                            onClick={() => {
-                              const newSems = transcriptOcrDraft.semesters.filter((_, i) => i !== index);
-                              setTranscriptOcrDraft(prev => ({ ...prev, semesters: newSems }));
-                            }}
-                          >
-                            <DeleteIcon />
-                          </IconButton>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-              <Button
-                variant="outlined"
-                color="inherit"
-                size="small"
-                startIcon={<AddIcon />}
-                sx={{ mt: 1.5 }}
-                onClick={() => setTranscriptOcrDraft(prev => ({
-                  ...prev,
-                  semesters: [...prev.semesters, { year: '', semester: '', gpa: '' }]
-                }))}
-              >
-                Add semester
-              </Button>
-            </Box>
-
-            <Stack direction="row" spacing={2}>
-              <Button
-                variant="contained"
-                color="primary"
-                onClick={() => confirmTranscriptMutation.mutate(transcriptOcrDraft)}
-                loading={confirmTranscriptMutation.isPending}
-              >
-                Save transcript details
-              </Button>
-              <Button variant="outlined" color="inherit" onClick={() => setTranscriptOcrDraft(null)}>
-                Cancel
-              </Button>
-            </Stack>
-          </Card>
+        {isOpen('visa') ? (
+          <VisaDetailsForm key={uploadCounts.visa ?? 0} {...formProps('visa', 'Visa')} />
+        ) : needs.visa ? (
+          <ReviewNotice onReview={() => setForm('visa', 'open')}>Your visa details are incomplete.</ReviewNotice>
+        ) : profile.visaUploaded && (
+          <DetailsCard
+            title="Visa details"
+            onEdit={() => setForm('visa', 'open')}
+            rows={[['Visa type', profile.visaType], ['Expiry date', formatDate(profile.visaExpiry)]]}
+          />
         )}
 
-        {/* Read-Only Confirmed Transcript details */}
-        {profile?.transcriptOcrConfirmed && !transcriptOcrDraft && (
-          <Card component="section" sx={{ mt: 3, p: { xs: 2, sm: 3 } }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 1 }}>
-              <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Transcript details</Typography>
-              <Button
-                variant="outlined"
-                color="inherit"
-                size="small"
-                startIcon={<EditIcon />}
-                onClick={() => setTranscriptOcrDraft({
-                  studentName: profile.transcriptOcrData?.studentName ?? '',
-                  matricNumber: profile.transcriptOcrData?.matricNumber ?? '',
-                  cgpa: profile.transcriptOcrData?.cgpa ?? '',
-                  semesters: profile.transcriptOcrData?.semesters ?? []
-                })}
-              >
-                Edit
-              </Button>
-            </Box>
-            <DetailRows rows={[
-              ['Student name', profile.transcriptOcrData?.studentName],
-              ['Matric number', profile.transcriptOcrData?.matricNumber],
-              ['CGPA', profile.transcriptOcrData?.cgpa],
-            ]} />
-
+        {isOpen('transcript') ? (
+          <TranscriptDetailsForm key={uploadCounts.transcript ?? 0} studentName={user?.name} {...formProps('transcript', 'Transcript')} />
+        ) : needs.transcript ? (
+          <ReviewNotice onReview={() => setForm('transcript', 'open')}>Your transcript details have not been confirmed.</ReviewNotice>
+        ) : profile.transcriptUploaded && (
+          <DetailsCard
+            title="Transcript details"
+            onEdit={() => setForm('transcript', 'open')}
+            rows={[
+              ['Student name', transcript.studentName],
+              ['Matric number', transcript.matricNumber],
+              ['CGPA', transcript.cgpa],
+            ]}
+          >
             <Typography variant="body2" sx={{ fontWeight: 500, mt: 3, mb: 1 }}>Semesters</Typography>
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ width: 48 }}>#</TableCell>
                     <TableCell>Year</TableCell>
                     <TableCell>Semester</TableCell>
                     <TableCell>GPA</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {profile.transcriptOcrData?.semesters?.map((sem, index) => (
+                  {(transcript.semesters ?? []).map((semester, index) => (
                     <TableRow key={index}>
-                      <TableCell>{index + 1}</TableCell>
-                      <TableCell>{sem.year}</TableCell>
-                      <TableCell>{sem.semester}</TableCell>
-                      <TableCell>{sem.gpa}</TableCell>
+                      <TableCell>{semester.year}</TableCell>
+                      <TableCell>{semester.semester}</TableCell>
+                      <TableCell>{semester.gpa}</TableCell>
                     </TableRow>
                   ))}
-                  {(!profile.transcriptOcrData?.semesters || profile.transcriptOcrData.semesters.length === 0) && (
-                    <TableRow>
-                      <TableCell colSpan={4} align="center">
-                        <Typography variant="body2" color="text.secondary">No semesters were read from the transcript.</Typography>
-                      </TableCell>
-                    </TableRow>
-                  )}
                 </TableBody>
               </Table>
             </TableContainer>
-          </Card>
+          </DetailsCard>
         )}
       </Box>
     </>

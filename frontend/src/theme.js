@@ -26,13 +26,6 @@ export const roleColors = {
   MobilityUniversity: '#7c2d12',
 }
 
-export const roleLabels = {
-  Student: 'Student',
-  AcademicAdvisor: 'Academic advisor',
-  TdhepAdmin: 'TDHEP admin',
-  MobilityUniversity: 'Partner university',
-}
-
 const fontFamily =
   '"Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
 

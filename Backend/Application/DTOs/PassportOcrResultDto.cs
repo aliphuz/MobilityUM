@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Application.DTOs;
 
 public class PassportOcrResultDto
@@ -12,4 +14,7 @@ public class PassportOcrResultDto
     public string? Country { get; set; }
     public string? Nationality { get; set; }
     public string? Sex { get; set; }
+
+    [JsonIgnore] public bool IsPassport { get; set; }
+    [JsonIgnore] public OcrFailure Failure { get; set; }
 }

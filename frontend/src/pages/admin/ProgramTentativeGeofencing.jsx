@@ -25,6 +25,8 @@ import UploadFileIcon from '@mui/icons-material/UploadFile';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import GeofenceMap from '../../components/GeofenceMap';
 import postApprovalApi from '../../api/postApprovalApi';
+import { apiErrorText } from '../../utils/apiError';
+import { FILE_RULES, acceptFor, takeFile, validateFile } from '../../utils/files';
 
 function blankSlot(index) {
   const today = new Date();
@@ -72,21 +74,40 @@ function normalizeTimeValue(value) {
   return time.length === 5 ? `${time}:00` : time;
 }
 
+// Activity and venue share the column without a width, which takes all the remaining space.
+const COLUMNS = [
+  { heading: 'Date', width: 156 },
+  { heading: 'Time', width: 156 },
+  { heading: 'Activity and venue' },
+  { heading: 'Coordinates', width: 136 },
+  { heading: 'Radius (m)', width: 100 },
+  { heading: 'Remove', width: 72 },
+];
+
+const readValue = {
+  latitude: (value) => (value === '' ? null : Number(value)),
+  longitude: (value) => (value === '' ? null : Number(value)),
+  radiusMeters: Number,
+  // These fields wrap long text but hold a single line.
+  activityTitle: (value) => value.replace(/\s*\n\s*/g, ' '),
+  venueName: (value) => value.replace(/\s*\n\s*/g, ' '),
+};
+
+const SLOT_FIELDS = {
+  slotDate: 'date', startTime: 'start time', endTime: 'end time', activityTitle: 'activity', venueName: 'venue',
+  latitude: 'latitude', longitude: 'longitude', radiusMeters: 'radius',
+};
+
+/** Model errors arrive keyed like "$.slots[0].startTime"; name the row and column instead. */
 function formatApiError(error) {
-  const data = error?.response?.data;
-  if (data?.errors && typeof data.errors === 'object') {
-    return Object.entries(data.errors)
-      .flatMap(([field, messages]) => {
-        const items = Array.isArray(messages) ? messages : [messages];
-        return items.map((message) => `${field}: ${message}`);
-      })
-      .join(' ');
-  }
-  if (typeof data?.message === 'string')
-    return data.message;
-  if (typeof data === 'string')
-    return data;
-  return 'Could not publish the itinerary.';
+  const keys = Object.keys(error?.response?.data?.errors ?? {});
+  const fields = keys.flatMap((key) => {
+    const match = key.match(/slots\[(\d+)\]\.(\w+)/i);
+    const label = match && SLOT_FIELDS[match[2].charAt(0).toLowerCase() + match[2].slice(1)];
+    return label ? [`row ${Number(match[1]) + 1} (${label})`] : [];
+  });
+  if (fields.length > 0) return `Please check ${[...new Set(fields)].join(', ')}.`;
+  return apiErrorText(error, 'The schedule could not be processed. Please check the details and try again.');
 }
 
 export default function ProgramTentativeGeofencing({ programId }) {
@@ -162,6 +183,21 @@ export default function ProgramTentativeGeofencing({ programId }) {
     setSuccessMessage('');
   };
 
+  const field = (row, index, name, accessibleName, label) => ({
+    fullWidth: true,
+    size: 'small',
+    label,
+    value: row[name] ?? '',
+    onChange: (event) => {
+      const { value } = event.target;
+      updateRow(index, { [name]: readValue[name] ? readValue[name](value) : value });
+    },
+    slotProps: {
+      inputLabel: { shrink: true },
+      htmlInput: { 'aria-label': `Row ${index + 1} ${accessibleName}` },
+    },
+  });
+
   const handleParse = () => {
     setErrorMessage('');
     setSuccessMessage('');
@@ -178,7 +214,7 @@ export default function ProgramTentativeGeofencing({ programId }) {
         <Stack spacing={2}>
           {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
           {successMessage && <Alert severity="success">{successMessage}</Alert>}
-          {isError && <Alert severity="error">The saved schedule didn’t load. Refresh the page to try again.</Alert>}
+          {isError && <Alert severity="error">The saved schedule could not be loaded. Please refresh the page.</Alert>}
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
             <TextField
               label="Paste schedule text"
@@ -192,9 +228,15 @@ export default function ProgramTentativeGeofencing({ programId }) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp"
+                accept={acceptFor(FILE_RULES.schedule)}
                 hidden
-                onChange={(event) => setScheduleFile(event.target.files?.[0] || null)}
+                onChange={(event) => {
+                  const file = takeFile(event);
+                  if (!file) return;
+                  const problem = validateFile(file, FILE_RULES.schedule);
+                  setErrorMessage(problem);
+                  setScheduleFile(problem ? null : file);
+                }}
               />
               <Button
                 variant="outlined"
@@ -216,20 +258,24 @@ export default function ProgramTentativeGeofencing({ programId }) {
             </Stack>
           </Stack>
 
-          <TableContainer sx={{ maxHeight: 420, border: 1, borderColor: 'divider', borderRadius: '6px' }}>
-            <Table size="small" stickyHeader sx={{ minWidth: 1000 }}>
+          <TableContainer sx={{ maxHeight: 560, border: 1, borderColor: 'divider', borderRadius: '6px' }}>
+            <Table
+              size="small"
+              stickyHeader
+              sx={{ minWidth: 920, tableLayout: 'fixed', '& td': { verticalAlign: 'top', px: 1, py: 1.5 }, '& th': { px: 1 } }}
+            >
               <TableHead>
                 <TableRow>
-                  {['Date', 'Start', 'End', 'Activity', 'Venue', 'Latitude', 'Longitude', 'Radius (m)', 'Remove'].map((heading) => (
-                    <TableCell key={heading} sx={{ whiteSpace: 'nowrap' }}>{heading}</TableCell>
+                  {COLUMNS.map(({ heading, width }) => (
+                    <TableCell key={heading} sx={{ whiteSpace: 'nowrap', width }}>{heading}</TableCell>
                   ))}
                 </TableRow>
               </TableHead>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={9}><Skeleton height={36} /><Skeleton height={36} /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={COLUMNS.length}><Skeleton height={36} /><Skeleton height={36} /></TableCell></TableRow>
                 ) : visibleRows.length === 0 ? (
-                  <TableRow><TableCell colSpan={9} sx={{ color: 'text.secondary', py: 3 }}>No schedule yet. Upload a file or paste the text above, or add rows by hand.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={COLUMNS.length} sx={{ color: 'text.secondary', py: 3 }}>No schedule yet. Upload a file or paste the text above, or add rows manually.</TableCell></TableRow>
                 ) : visibleRows.map((row, index) => (
                   <TableRow
                     key={row.id || `slot-${index}`}
@@ -237,28 +283,36 @@ export default function ProgramTentativeGeofencing({ programId }) {
                     selected={selectedIndex === index}
                     onClick={() => setSelectedIndex(index)}
                   >
-                    <TableCell><TextField type="date" size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} date` } }} value={row.slotDate} onChange={(event) => updateRow(index, { slotDate: event.target.value })} /></TableCell>
-                    <TableCell><TextField type="time" size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} start time` } }} value={row.startTime} onChange={(event) => updateRow(index, { startTime: event.target.value })} /></TableCell>
-                    <TableCell><TextField type="time" size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} end time` } }} value={row.endTime} onChange={(event) => updateRow(index, { endTime: event.target.value })} /></TableCell>
-                    <TableCell><TextField size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} activity` } }} value={row.activityTitle} onChange={(event) => updateRow(index, { activityTitle: event.target.value })} /></TableCell>
+                    <TableCell><TextField {...field(row, index, 'slotDate', 'date')} type="date" /></TableCell>
                     <TableCell>
-                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
-                        <TextField size="small" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} venue` } }} value={row.venueName} onChange={(event) => updateRow(index, { venueName: event.target.value })} />
+                      <Stack spacing={1.5}>
+                        <TextField {...field(row, index, 'startTime', 'start time', 'Start')} type="time" />
+                        <TextField {...field(row, index, 'endTime', 'end time', 'End')} type="time" />
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Stack spacing={1.5}>
+                        <TextField {...field(row, index, 'activityTitle', 'activity', 'Activity')} multiline />
+                        <TextField {...field(row, index, 'venueName', 'venue', 'Venue')} multiline />
                         {!hasCoordinates(row) && (
                           <Chip
                             size="small"
                             color="warning"
                             variant="outlined"
                             icon={<WarningAmberIcon />}
-                            label="Location not found — set pin on map"
-                            sx={{ fontSize: 11, height: 22 }}
+                            label="Location not found. Set it on the map."
+                            sx={{ alignSelf: 'flex-start' }}
                           />
                         )}
                       </Stack>
                     </TableCell>
-                    <TableCell><TextField size="small" type="number" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} latitude` } }} value={row.latitude ?? ''} onChange={(event) => updateRow(index, { latitude: event.target.value === '' ? null : Number(event.target.value) })} sx={{ width: 110 }} /></TableCell>
-                    <TableCell><TextField size="small" type="number" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} longitude` } }} value={row.longitude ?? ''} onChange={(event) => updateRow(index, { longitude: event.target.value === '' ? null : Number(event.target.value) })} sx={{ width: 110 }} /></TableCell>
-                    <TableCell><TextField size="small" type="number" slotProps={{ htmlInput: { 'aria-label': `Row ${index + 1} radius in metres` } }} value={row.radiusMeters} onChange={(event) => updateRow(index, { radiusMeters: Number(event.target.value) })} sx={{ width: 110 }} /></TableCell>
+                    <TableCell>
+                      <Stack spacing={1.5}>
+                        <TextField {...field(row, index, 'latitude', 'latitude', 'Latitude')} type="number" />
+                        <TextField {...field(row, index, 'longitude', 'longitude', 'Longitude')} type="number" />
+                      </Stack>
+                    </TableCell>
+                    <TableCell><TextField {...field(row, index, 'radiusMeters', 'radius in metres')} type="number" /></TableCell>
                     <TableCell>
                       <IconButton
                         aria-label={`Remove row ${index + 1}`}
@@ -313,7 +367,7 @@ export default function ProgramTentativeGeofencing({ programId }) {
                 Zone for {selectedSlot.venueName || 'unnamed venue'}.{' '}
                 {hasCoordinates(selectedSlot)
                   ? 'Drag the marker or change the radius.'
-                  : 'Location not found — click the map to place the marker.'}
+                  : 'Location not found. Select a point on the map to place the marker.'}
               </Typography>
               <GeofenceMap
                 editableSlot={selectedSlot}

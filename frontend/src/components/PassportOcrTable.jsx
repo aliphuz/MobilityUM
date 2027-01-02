@@ -9,7 +9,7 @@ export default function PassportOcrTable({ ocrData }) {
   const rows = [
     { label: 'First name', value: ocrData.firstName },
     { label: 'Last name', value: ocrData.lastName },
-    { label: 'Document no.', value: ocrData.documentNumber },
+    { label: 'Document number', value: ocrData.documentNumber },
     { label: 'Date of birth', value: formatDate(ocrData.dateOfBirth) },
     { label: 'Expiry date', value: formatDate(ocrData.expiryDate) },
     { label: 'Country', value: ocrData.nationality },

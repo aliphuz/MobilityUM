@@ -10,6 +10,8 @@ public class User
     public string PasswordHash { get; set; } = string.Empty;
     public UserRole Role { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>When the guided tour was first shown. Null means it has not been shown yet.</summary>
+    public DateTime? TutorialSeenAt { get; set; }
 
     public ICollection<MobilityApplication> Applications { get; set; } = new List<MobilityApplication>();
     public StudentProfile? Profile { get; set; }

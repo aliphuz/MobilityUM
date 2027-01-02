@@ -51,13 +51,13 @@ public class TrackingController : ControllerBase
             ? "MANUAL"
             : dto.TriggerType.Trim().ToUpperInvariant();
         if (triggerType is not ("MANUAL" or "OUT_OF_BOUNDS_AUTO"))
-            return BadRequest("TriggerType must be MANUAL or OUT_OF_BOUNDS_AUTO.");
+            return BadRequest("The check-in type is not valid.");
 
         var application = await _db.MobilityApplications
             .FirstOrDefaultAsync(a => a.Id == id && a.StudentId == CurrentUserId);
 
         if (application == null)
-            return NotFound("Application not found or unauthorized.");
+            return NotFound("Application not found.");
 
         var now = DateTime.UtcNow;
         var klNow = TimeZoneInfo.ConvertTimeFromUtc(now, ResolveKualaLumpurTimeZone());
@@ -74,7 +74,7 @@ public class TrackingController : ControllerBase
             slotTime);
         if (triggerType == "OUT_OF_BOUNDS_AUTO" &&
             (evaluation.MatchedSlot == null || !evaluation.IsOutOfBounds))
-            return BadRequest("Automatic out-of-bounds check-ins require an active slot and an out-of-bounds location.");
+            return BadRequest("An automatic check-in is only recorded when you are outside the zone of a scheduled activity.");
 
         var checkIn = new DailyCheckIn
         {

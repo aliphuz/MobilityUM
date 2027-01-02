@@ -64,13 +64,13 @@ test.describe('Post-Mobility Tab', () => {
     await setupStudentRole(page, 'Leader');
 
     // 1. Verify Leader sees the upload dropzone and action button
-    await expect(page.getByRole('heading', { name: 'Final Group Experience Report' })).toBeVisible();
-    await expect(page.getByText('Select Final Group Experience Report PDF')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Final group report' })).toBeVisible();
+    await expect(page.getByText('Select final group report PDF')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Upload Group Report' })).toBeVisible();
 
     // 2. Info restriction alert should NOT be visible
     await expect(
-      page.getByText('The final group report must be uploaded by the assigned Cohort Leader.')
+      page.getByText('The final group report must be uploaded by the student leader of your cohort.')
     ).not.toBeVisible();
   });
 
@@ -79,11 +79,11 @@ test.describe('Post-Mobility Tab', () => {
 
     // 1. Verify regular member sees the restriction notice
     await expect(
-      page.getByText('The final group report must be uploaded by the assigned Cohort Leader.')
+      page.getByText('The final group report must be uploaded by the student leader of your cohort.')
     ).toBeVisible();
 
     // 2. Dropzone and upload button should NOT be rendered
-    await expect(page.getByText('Select Final Group Experience Report PDF')).not.toBeVisible();
+    await expect(page.getByText('Select final group report PDF')).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Upload Group Report' })).not.toBeVisible();
   });
 });

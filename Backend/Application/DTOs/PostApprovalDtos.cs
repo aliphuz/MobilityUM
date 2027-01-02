@@ -30,7 +30,7 @@ public class StudentChecklistDto
 
 public class UpdateChecklistInfoDto
 {
-    [RegularExpression("^(XS|S|M|L|XL|XXL|3XL)$", ErrorMessage = "T-Shirt Size must be one of: XS, S, M, L, XL, XXL, 3XL")]
+    [RegularExpression("^(XS|S|M|L|XL|XXL|3XL)$", ErrorMessage = "Please select a valid T-shirt size.")]
     public string? TShirtSize { get; set; }
 
     public string? AssignedRole { get; set; }

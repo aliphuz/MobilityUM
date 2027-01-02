@@ -28,13 +28,9 @@ import ProgramTentativeGeofencing from './ProgramTentativeGeofencing'
 import EmptyState from '../../components/EmptyState'
 import { useNotify } from '../../components/SnackbarProvider'
 import { tokens } from '../../theme'
+import { apiErrorText } from '../../utils/apiError'
+import { FILE_RULES, acceptFor, takeFile, validateFile } from '../../utils/files'
 
-const apiErrorText = (e, fallback) => {
-  const data = e?.response?.data
-  if (typeof data === 'string' && data) return data
-  if (data?.message) return data.message
-  return fallback
-}
 const formatDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 
 function StudentRow({ student }) {
@@ -74,7 +70,7 @@ function StudentRow({ student }) {
               </Typography>
 
               {!student.passportOcrData && !student.transcriptOcrData && (
-                <Typography variant="body2" color="text.secondary">This student hasn’t uploaded a passport or transcript yet.</Typography>
+                <Typography variant="body2" color="text.secondary">This student has not uploaded a passport or transcript yet.</Typography>
               )}
 
               <Grid container spacing={3}>
@@ -125,7 +121,7 @@ export default function AdminProgramsPage() {
       setIsEditOpen(false)
       notify('Program details saved.')
     },
-    onError: (e) => notify(apiErrorText(e, 'The changes weren’t saved. Try again.'), 'error'),
+    onError: (e) => notify(apiErrorText(e, 'The changes could not be saved. Please try again.'), 'error'),
   })
 
   const { data: programs = [] } = useQuery({
@@ -157,15 +153,20 @@ export default function AdminProgramsPage() {
       link.remove()
       window.URL.revokeObjectURL(url)
     } catch {
-      notify('The export didn’t download. Try again.', 'error')
+      notify('The export could not be downloaded. Please try again.', 'error')
     } finally {
       setExporting(false)
     }
   }
 
   const handleProgramImage = async (event) => {
-    const file = event.target.files?.[0]
+    const file = takeFile(event)
     if (!file || !selectedProgram) return
+    const problem = validateFile(file, FILE_RULES.image)
+    if (problem) {
+      notify(problem, 'error')
+      return
+    }
 
     try {
       setUploadingImage(true)
@@ -180,18 +181,17 @@ export default function AdminProgramsPage() {
       setUploadMessage(data.message || 'Image uploaded successfully.')
       queryClient.invalidateQueries(['program-details', selectedProgram])
       queryClient.invalidateQueries(['programs'])
-    } catch {
-      notify('The image didn’t upload. Use a JPG or PNG and try again.', 'error')
+    } catch (err) {
+      notify(apiErrorText(err, 'The image could not be uploaded. Please try again.'), 'error')
     } finally {
       setUploadingImage(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
   const createMutation = useMutation({
     mutationFn: (data) => api.post('/programs', data),
     onSuccess: () => { queryClient.invalidateQueries(['programs']); notify('Program created.') },
-    onError: (e) => notify(apiErrorText(e, 'The program wasn’t created. Check the fields and try again.'), 'error'),
+    onError: (e) => notify(apiErrorText(e, 'The program could not be created. Please check the fields and try again.'), 'error'),
   })
 
   if (selectedProgram && programDetails) {
@@ -214,7 +214,7 @@ export default function AdminProgramsPage() {
         </Box>
         <input
           type="file"
-          accept="image/*"
+          accept={acceptFor(FILE_RULES.image)}
           ref={fileInputRef}
           style={{ display: 'none' }}
           onChange={handleProgramImage}
@@ -325,7 +325,7 @@ export default function AdminProgramsPage() {
                 <Table size="small" sx={{ minWidth: 1100 }}>
                   <TableHead>
                     <TableRow>
-                      {['Name', 'Email', 'Matric no.', 'Faculty', 'Programme of study', 'Phone', 'Passport no.', 'Passport expiry', 'Visa expiry', 'Advisor'].map(h => (
+                      {['Name', 'Email', 'Matric number', 'Faculty', 'Programme of study', 'Phone', 'Passport number', 'Passport expiry', 'Visa expiry', 'Advisor'].map(h => (
                         <TableCell key={h} sx={{ whiteSpace: 'nowrap' }}>{h}</TableCell>
                       ))}
                       <TableCell sx={{ width: 50 }} />

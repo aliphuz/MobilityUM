@@ -53,8 +53,8 @@ export default function AdminAnalyticsPage() {
 
   const pieData = [
     { name: 'Approved', value: counts['Approved'] || 0, color: tokens.success },
-    { name: 'Pending TDHEP', value: counts['Pending_TDHEP'] || 0, color: tokens.warning },
-    { name: 'Pending advisor', value: counts['Pending_AcademicAdvisor'] || 0, color: tokens.info },
+    { name: 'Pending TDHEP review', value: counts['Pending_TDHEP'] || 0, color: tokens.warning },
+    { name: 'Pending advisor review', value: counts['Pending_AcademicAdvisor'] || 0, color: tokens.info },
     { name: 'Rejected', value: counts['Rejected'] || 0, color: tokens.error },
   ].filter(d => d.value > 0)
 
@@ -142,13 +142,13 @@ export default function AdminAnalyticsPage() {
         </Grid>
 
         {pendingApps.length === 0 ? (
-          <Alert severity="success">Nothing is waiting on TDHEP review.</Alert>
+          <Alert severity="success">No applications are awaiting TDHEP review.</Alert>
         ) : (
           <Card>
             <CardContent>
-              <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Waiting on TDHEP review</Typography>
+              <Typography variant="h3" component="h2" sx={{ fontSize: 15 }}>Awaiting TDHEP review</Typography>
               <Typography variant="body2" sx={{ color: tokens.inkMuted, mt: 0.25, mb: 2 }}>
-                {pendingApps.length} application{pendingApps.length !== 1 ? 's' : ''}. Anything over 7 days is marked overdue.
+                {pendingApps.length} application{pendingApps.length !== 1 ? 's' : ''}. Applications waiting more than 7 days are marked overdue.
               </Typography>
               <TableContainer sx={{ border: `1px solid ${tokens.line}`, borderRadius: '6px' }}>
                 <Table size="small">

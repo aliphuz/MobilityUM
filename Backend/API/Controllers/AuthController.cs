@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Application.DTOs;
 using Application.Interfaces;
@@ -5,6 +6,7 @@ using Domain.Entities;
 using Domain.Enums;
 using Google.Apis.Auth;
 using Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -131,7 +133,7 @@ public class AuthController : ControllerBase
 
         var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
         if (await _db.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail))
-            return BadRequest(new { message = "Email already registered." });
+            return BadRequest(new { message = "This email address is already registered." });
 
         var user = new User
         {
@@ -177,4 +179,33 @@ public class AuthController : ControllerBase
             Role = user.Role.ToString()
         });
     }
+
+    // GET /api/auth/tutorial — whether the guided tour has already been shown to this user
+    [HttpGet("tutorial")]
+    [Authorize]
+    public async Task<IActionResult> GetTutorialStatus()
+    {
+        var user = await _db.Users.FindAsync(CurrentUserId);
+        return user == null ? NotFound() : Ok(new { seen = user.TutorialSeenAt != null });
+    }
+
+    // POST /api/auth/tutorial/seen — record the first time the tour is shown
+    [HttpPost("tutorial/seen")]
+    [Authorize]
+    public async Task<IActionResult> MarkTutorialSeen()
+    {
+        var user = await _db.Users.FindAsync(CurrentUserId);
+        if (user == null)
+            return NotFound();
+
+        if (user.TutorialSeenAt == null)
+        {
+            user.TutorialSeenAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        }
+
+        return NoContent();
+    }
+
+    private Guid CurrentUserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }

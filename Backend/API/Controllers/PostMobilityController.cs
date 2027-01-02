@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Services;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Persistence;
@@ -19,6 +20,8 @@ namespace API.Controllers;
 [Authorize]
 public class PostMobilityController : ControllerBase
 {
+    private const long ReportMaxBytes = 50 * UploadValidator.Megabyte;
+
     private readonly AppDbContext _db;
     private readonly IBlobService _blob;
 
@@ -34,23 +37,12 @@ public class PostMobilityController : ControllerBase
     // POST /api/post-mobility/programs/{programId}/report (Cohort Leader only)
     [HttpPost("programs/{programId}/report")]
     [Authorize(Roles = "Student")]
-    [RequestSizeLimit(50 * 1024 * 1024)]
-    public async Task<IActionResult> UploadGroupReport(Guid programId, IFormFile file)
+    [RequestSizeLimit(ReportMaxBytes + UploadValidator.Megabyte)]
+    public async Task<IActionResult> UploadGroupReport(Guid programId, IFormFile? file)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest("Please select a file to upload.");
-
-        // MIME & Extension Validation
-        if (!string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
-            return BadRequest("Invalid MIME type. Only PDF documents (application/pdf) are accepted.");
-
-        var ext = Path.GetExtension(file.FileName);
-        if (!string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase))
-            return BadRequest("Invalid file extension. Only .pdf files are accepted.");
-
-        const long maxSizeBytes = 50 * 1024 * 1024;
-        if (file.Length > maxSizeBytes)
-            return BadRequest($"File size ({file.Length / (1024 * 1024):F1} MB) exceeds maximum limit of 50 MB.");
+        var fileError = await UploadValidator.ValidateAsync(file, UploadKind.Pdf, ReportMaxBytes);
+        if (fileError != null)
+            return this.InvalidFile(fileError);
 
         // Query the student's approved application for this program
         var application = await _db.MobilityApplications
@@ -63,10 +55,10 @@ public class PostMobilityController : ControllerBase
         // Role verification: MUST be Leader
         if (application.Checklist == null || application.Checklist.AssignedRole != StudentProgramRole.Leader)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, "Only the Cohort Leader can upload the report.");
+            return StatusCode(StatusCodes.Status403Forbidden, "Only the cohort leader can upload the report.");
         }
 
-        using var stream = file.OpenReadStream();
+        using var stream = file!.OpenReadStream();
         var blobUrl = await _blob.UploadAsync(
             stream,
             file.FileName,

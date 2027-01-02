@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Services;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Persistence;
@@ -23,17 +24,20 @@ public class PostApprovalController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IBlobService _blob;
+    private readonly IOcrService _ocr;
     private readonly INotificationService _notification;
     private readonly ILogger<PostApprovalController> _logger;
 
     public PostApprovalController(
         AppDbContext db,
         IBlobService blob,
+        IOcrService ocr,
         INotificationService notification,
         ILogger<PostApprovalController> logger)
     {
         _db = db;
         _blob = blob;
+        _ocr = ocr;
         _notification = notification;
         _logger = logger;
     }
@@ -108,7 +112,7 @@ public class PostApprovalController : ControllerBase
             .FirstOrDefaultAsync(a => a.Id == applicationId && a.StudentId == CurrentUserId);
 
         if (application == null)
-            return NotFound("Application not found or unauthorized.");
+            return NotFound("Application not found.");
 
         var checklist = application.Checklist;
         if (checklist == null)
@@ -127,7 +131,7 @@ public class PostApprovalController : ControllerBase
         {
             var validSizes = new[] { "XS", "S", "M", "L", "XL", "XXL", "3XL" };
             if (!validSizes.Contains(dto.TShirtSize.Trim().ToUpperInvariant()))
-                return BadRequest("Invalid T-shirt size. Must be one of: XS, S, M, L, XL, XXL, 3XL");
+                return BadRequest("Please select a valid T-shirt size.");
 
             checklist.TShirtSize = dto.TShirtSize.Trim().ToUpperInvariant();
         }
@@ -140,7 +144,7 @@ public class PostApprovalController : ControllerBase
             }
             else
             {
-                return BadRequest("Invalid program role. Valid roles: Leader, Multimedia, FlagBearer, PlaqueBringer, ReportWriter, Member.");
+                return BadRequest("Please select a valid delegation role.");
             }
         }
 
@@ -161,32 +165,51 @@ public class PostApprovalController : ControllerBase
     [RequestSizeLimit(30 * 1024 * 1024)]
     public async Task<IActionResult> UploadChecklistDocument(
         Guid applicationId,
-        IFormFile file,
+        IFormFile? file,
         [FromQuery] string documentType)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest("File is empty.");
-
         var application = await _db.MobilityApplications
             .Include(a => a.Checklist)
             .FirstOrDefaultAsync(a => a.Id == applicationId && a.StudentId == CurrentUserId);
 
         if (application == null)
-            return NotFound("Application not found or unauthorized.");
+            return NotFound("Application not found.");
+
+        if (application.Status != ApplicationStatus.Approved)
+            return BadRequest("Pre-departure documents can only be uploaded for approved applications.");
 
         var normalizedType = (documentType ?? string.Empty).Trim().ToLowerInvariant();
-        var allowedTypes = new[] { "signedlou", "outboundflight", "returnflight", "insurance", "umglobeform" };
-
-        if (!allowedTypes.Contains(normalizedType))
+        (DocumentCategory Category, string Label)? target = normalizedType switch
         {
-            return BadRequest("Invalid documentType. Must be one of: SignedLOU, OutboundFlight, ReturnFlight, Insurance, UmGlobeForm.");
+            "signedlou" => (DocumentCategory.LetterOfUndertaking, "Letter of Undertaking"),
+            "outboundflight" => (DocumentCategory.FlightTicket, "Departure flight ticket"),
+            "returnflight" => (DocumentCategory.FlightTicket, "Return flight ticket"),
+            "insurance" => (DocumentCategory.TravelInsurance, "Travel insurance"),
+            "umglobeform" => (DocumentCategory.UmGlobeForm, "UMGlobe Mobility Form"),
+            _ => null
+        };
+
+        if (target is not { } document)
+            return BadRequest("This document type is not part of the pre-departure checklist.");
+
+        var fileError = await UploadValidator.ValidateAsync(file, UploadKind.Document, UploadValidator.DocumentMaxBytes);
+        if (fileError != null)
+            return this.InvalidFile(fileError);
+
+        // Verify before storing, so a rejected file never replaces an accepted one.
+        using (var ocrStream = file!.OpenReadStream())
+        {
+            var check = await DocumentVerifier.ReadAndVerifyAsync(
+                _ocr, ocrStream, file.FileName, lines => DocumentVerifier.Verify(document.Category, lines), _logger);
+            if (!check.IsAccepted)
+                return this.DocumentRejected(check);
         }
 
         using var stream = file.OpenReadStream();
         var blobUrl = await _blob.UploadAsync(
             stream,
             file.FileName,
-            file.ContentType,
+            UploadValidator.ContentTypeFor(file),
             "checklists");
 
         var checklist = application.Checklist;
@@ -242,7 +265,7 @@ public class PostApprovalController : ControllerBase
 
         return Ok(new
         {
-            message = $"{documentType} uploaded successfully.",
+            message = $"{document.Label} verified and uploaded.",
             documentType,
             blobUrl = sasUrl,
             isCompleted = checklist.IsCompleted,
@@ -324,31 +347,18 @@ public class PostApprovalController : ControllerBase
     [HttpPost("applications/{applicationId}/honorarium/upload")]
     [Authorize(Roles = "Student")]
     [RequestSizeLimit(30 * 1024 * 1024)]
-    public async Task<IActionResult> UploadHonorariumClaim(Guid applicationId, IFormFile file)
+    public async Task<IActionResult> UploadHonorariumClaim(Guid applicationId, IFormFile? file)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest("Please select a file to upload.");
-
-        // MIME type validation
-        if (!string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
-            return BadRequest("Invalid MIME type. Only PDF documents (application/pdf) are accepted.");
-
-        // File extension validation
-        var ext = Path.GetExtension(file.FileName);
-        if (!string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase))
-            return BadRequest("Invalid file extension. Only .pdf files are accepted.");
-
-        // 25 MB size limit validation (25 * 1024 * 1024 = 26,214,400 bytes)
-        const long maxSizeBytes = 25 * 1024 * 1024;
-        if (file.Length > maxSizeBytes)
-            return BadRequest($"File exceeds the maximum allowable limit of 25 MB (file size: {file.Length / (1024 * 1024):F1} MB).");
+        var fileError = await UploadValidator.ValidateAsync(file, UploadKind.Pdf, 25 * UploadValidator.Megabyte);
+        if (fileError != null)
+            return this.InvalidFile(fileError);
 
         var application = await _db.MobilityApplications
             .Include(a => a.HonorariumClaim)
             .FirstOrDefaultAsync(a => a.Id == applicationId && a.StudentId == CurrentUserId);
 
         if (application == null)
-            return NotFound("Application not found or unauthorized.");
+            return NotFound("Application not found.");
 
         if (application.Status != ApplicationStatus.Approved)
             return BadRequest("Honorarium claims can only be submitted for approved mobility applications.");
@@ -356,11 +366,11 @@ public class PostApprovalController : ControllerBase
         var claim = application.HonorariumClaim;
         if (claim != null && claim.Status != HonorariumClaimStatus.NotSubmitted && claim.Status != HonorariumClaimStatus.Rejected)
         {
-            return BadRequest($"Honorarium claim is currently '{claim.Status}'. Re-uploads are only permitted if rejected.");
+            return BadRequest($"This claim cannot be replaced while its status is \"{claim.Status.ToLabel()}\". A new file can only be submitted if the claim is rejected.");
         }
 
         var previousBlobUrl = claim?.ConsolidatedPdfBlobUrl;
-        using var stream = file.OpenReadStream();
+        using var stream = file!.OpenReadStream();
         var blobUrl = await _blob.UploadAsync(
             stream,
             file.FileName,
@@ -480,7 +490,7 @@ public class PostApprovalController : ControllerBase
              newStatus != HonorariumClaimStatus.Succeeded &&
              newStatus != HonorariumClaimStatus.Rejected))
         {
-            return BadRequest("Invalid status. Only 'PendingBendahariApproval', 'Succeeded', or 'Rejected' are permitted for claim reviews.");
+            return BadRequest("Please select a valid review decision.");
         }
 
         if (newStatus == HonorariumClaimStatus.Rejected && string.IsNullOrWhiteSpace(dto.ReviewRemark))
@@ -503,15 +513,13 @@ public class PostApprovalController : ControllerBase
             var programName = claim.Application.Program.Name;
             var statusDisplay = newStatus switch
             {
-                HonorariumClaimStatus.PendingBendahariApproval => "Pending Bendahari Approval",
-                HonorariumClaimStatus.Succeeded => "Funds Disbursed (Succeeded)",
-                HonorariumClaimStatus.Rejected => "Rejected (Requires Re-upload)",
-                _ => newStatus.ToString()
+                HonorariumClaimStatus.Rejected => "Rejected (resubmission required)",
+                _ => newStatus.ToLabel()
             };
 
             await _notification.SendAsync(
                 studentEmail,
-                $"Honorarium Claim Update — {statusDisplay}",
+                $"Honorarium Claim Update: {statusDisplay}",
                 $"<p>Dear {studentName},</p>" +
                 $"<p>Your consolidated honorarium claim for <b>{programName}</b> has been reviewed by TDHEP.</p>" +
                 $"<p><b>Status:</b> {statusDisplay}</p>" +
@@ -525,7 +533,7 @@ public class PostApprovalController : ControllerBase
 
         return Ok(new
         {
-            message = $"Claim status updated to {newStatus}.",
+            message = $"Claim status updated to {newStatus.ToLabel()}.",
             claimId = claim.Id,
             status = claim.Status.ToString(),
             reviewRemark = claim.ReviewRemark,

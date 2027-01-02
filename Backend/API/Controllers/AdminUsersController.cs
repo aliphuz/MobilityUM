@@ -36,13 +36,13 @@ public class AdminUsersController : ControllerBase
         {
             return BadRequest(new
             {
-                message = "Invalid role. Allowed values: AcademicAdvisor, TdhepAdmin, MobilityUniversity."
+                message = "Please select a valid role."
             });
         }
 
         var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
         if (await _db.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail))
-            return Conflict(new { message = "Email already registered." });
+            return Conflict(new { message = "This email address is already registered." });
 
         var user = new User
         {

@@ -76,7 +76,7 @@ function AcceptedStudentsPage() {
       link.remove()
       window.URL.revokeObjectURL(url)
     } catch {
-      notify('The export didn’t download. Try again.', 'error')
+      notify('The export could not be downloaded. Please try again.', 'error')
     } finally {
       setExporting(false)
     }
@@ -106,11 +106,11 @@ function AcceptedStudentsPage() {
     },
     { field: 'studentName', headerName: 'Name', width: 180 },
     { field: 'studentEmail', headerName: 'Email', width: 200 },
-    { field: 'matricNumber', headerName: 'Matric no.', width: 120 },
+    { field: 'matricNumber', headerName: 'Matric number', width: 120 },
     { field: 'faculty', headerName: 'Faculty', width: 150 },
     { field: 'programme', headerName: 'Programme of study', width: 180 },
     { field: 'phoneNumber', headerName: 'Phone', width: 130 },
-    { field: 'passportNumber', headerName: 'Passport no.', width: 130 },
+    { field: 'passportNumber', headerName: 'Passport number', width: 130 },
     {
       field: 'passportExpiry',
       headerName: 'Passport expiry',
@@ -158,6 +158,7 @@ function AcceptedStudentsPage() {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <TextField
           select
+          data-tour="partner-program"
           label="Program"
           value={selectedProgram ?? ''}
           onChange={(e) => setSelectedProgram(e.target.value)}
@@ -206,7 +207,7 @@ function AcceptedStudentsPage() {
                   </Typography>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
                     <TextField
-                      placeholder="Name, email or matric no."
+                      placeholder="Name, email or matric number"
                       value={search}
                       onChange={e => setSearch(e.target.value)}
                       slotProps={{
@@ -267,8 +268,8 @@ function AcceptedStudentsPage() {
         {!selectedProgram && !loadingPrograms && (
           <EmptyState
             icon={PeopleIcon}
-            title={programs.length === 0 ? 'No programs yet' : 'Choose a program'}
-            description={programs.length === 0 ? 'Programs appear here once TDHEP publishes them.' : 'Pick a program above to see its accepted students.'}
+            title={programs.length === 0 ? 'No programs yet' : 'Select a program'}
+            description={programs.length === 0 ? 'Programs appear here once TDHEP publishes them.' : 'Select a program above to see its accepted students.'}
           />
         )}
       </Box>
