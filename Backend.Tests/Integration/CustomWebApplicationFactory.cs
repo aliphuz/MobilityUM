@@ -18,10 +18,12 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     public const string TestJwtKey = "YourSuperSecretKeyThatIsAtLeast32CharactersLong!";
     public const string TestIssuer = "MobilitySystem";
     public const string TestAudience = "MobilitySystemUsers";
+    public const string TestGoogleClientId = "test-google-client-id.apps.googleusercontent.com";
 
     public Mock<IBlobService> MockBlobService { get; } = new();
     public Mock<IOcrService> MockOcrService { get; } = new();
     public Mock<INotificationService> MockNotificationService { get; } = new();
+    public Mock<IGoogleTokenValidator> MockGoogleTokenValidator { get; } = new();
 
     private readonly string _databaseName = Guid.NewGuid().ToString();
 
@@ -58,7 +60,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 ["Jwt:Key"] = TestJwtKey,
                 ["Jwt:Issuer"] = TestIssuer,
                 ["Jwt:Audience"] = TestAudience,
-                ["Jwt:ExpiryHours"] = "8"
+                ["Jwt:ExpiryHours"] = "8",
+                ["Google:ClientId"] = TestGoogleClientId
             };
             config.AddInMemoryCollection(inMemoryConfig);
         });
@@ -91,6 +94,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             var notificationDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(INotificationService));
             if (notificationDescriptor != null) services.Remove(notificationDescriptor);
             services.AddScoped(_ => MockNotificationService.Object);
+
+            var googleDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(IGoogleTokenValidator));
+            if (googleDescriptor != null) services.Remove(googleDescriptor);
+            services.AddScoped(_ => MockGoogleTokenValidator.Object);
         });
     }
 

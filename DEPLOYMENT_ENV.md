@@ -21,6 +21,7 @@ Configure secrets using **Container Apps Secrets** and reference them from envir
 | `Jwt__Issuer` | `Jwt:Issuer` | No | Default in `appsettings.json` is `MobilitySystem`. |
 | `Jwt__Audience` | `Jwt:Audience` | No | Default in `appsettings.json` is `MobilitySystemUsers`. |
 | `Jwt__ExpiryHours` | `Jwt:ExpiryHours` | No | Token lifetime in hours (default `8`). |
+| `Google__ClientId` | `Google:ClientId` | No | Google OAuth 2.0 Web Client ID used to validate ID token `aud` for `POST /api/auth/google` (`@siswa.um.edu.my` only). |
 | `Mail__From` | `Mail:From` | No | Sender email address for MailKit SMTP notifications. |
 | `Mail__Host` | `Mail:Host` | No | SMTP host (e.g., `smtp.gmail.com`). |
 | `Mail__Port` | `Mail:Port` | No | SMTP port (e.g., `587` with STARTTLS). |
@@ -55,5 +56,6 @@ Set **Root Directory** to `frontend` in Vercel project settings. `frontend/verce
 | Environment Variable | Required | Notes |
 | --- | --- | --- |
 | `VITE_API_URL` | Yes | Full base URL of the Backend API including `/api` and no trailing slash (e.g., `https://<your-container-app>.azurecontainerapps.io/api`). If unset locally, `frontend/src/api/axios.js` falls back to `http://localhost:5001/api`. |
+| `VITE_GOOGLE_CLIENT_ID` | Yes | Google OAuth 2.0 Web Client ID (must match Backend `Google__ClientId`). Used by `GoogleOAuthProvider` on `/login`. |
 
 Note: `.gitignore` ignores `frontend/.env` and `frontend/.env.*`, so configure `VITE_API_URL` directly in the Vercel dashboard (Production and Preview environments). Keep any local `.env` untracked.

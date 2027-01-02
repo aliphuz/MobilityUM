@@ -1,6 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import LoginPage from './pages/auth/LoginPage';
+import StaffLoginPage from './pages/auth/StaffLoginPage';
+import NotAllowedPage from './pages/auth/NotAllowedPage';
 import RegisterPage from './pages/auth/RegisterPage';
 import StudentDashboard from './pages/student/StudentDashboard';
 import AdvisorDashboard from './pages/advisor/AdvisorDashboard';
@@ -24,6 +26,8 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/staff-login" element={<StaffLoginPage />} />
+        <Route path="/not-allowed" element={<NotAllowedPage />} />
         <Route path="/register" element={<RegisterPage />} />
         
         <Route path="/student/*" element={

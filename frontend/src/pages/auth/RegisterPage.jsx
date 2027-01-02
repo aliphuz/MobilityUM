@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link as RouterLink } from 'react-router-dom'
 import api from '../../api/axios'
-import { Stack, TextField, Button, Alert, MenuItem, Link } from '@mui/material'
+import { Stack, TextField, Button, Alert, Link } from '@mui/material'
 import AuthShell from '../../components/AuthShell'
 
 const errorText = (err) => {
@@ -13,7 +13,7 @@ const errorText = (err) => {
 
 export default function RegisterPage() {
   const navigate = useNavigate()
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'Student' })
+  const [form, setForm] = useState({ fullName: '', email: '', password: '' })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -22,8 +22,8 @@ export default function RegisterPage() {
     setLoading(true)
     setError('')
     try {
-      await api.post('/auth/register', form)
-      navigate('/login')
+      await api.post('/auth/register', { ...form, role: 'MobilityUniversity' })
+      navigate('/staff-login')
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -33,12 +33,12 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create an account"
-      subtitle="Students and partner universities can register here."
+      title="Partner university registration"
+      subtitle="Create a partner university account to view accepted mobility students."
       footer={
         <>
           Already have an account?{' '}
-          <Link component={RouterLink} to="/login" fontWeight={500}>Sign in</Link>
+          <Link component={RouterLink} to="/staff-login" fontWeight={500}>Sign in</Link>
         </>
       }
     >
@@ -47,7 +47,7 @@ export default function RegisterPage() {
           {error && <Alert severity="error" role="alert">{error}</Alert>}
           <TextField
             fullWidth
-            label="Full name"
+            label="University or contact name"
             autoComplete="name"
             autoFocus
             value={form.fullName}
@@ -72,18 +72,8 @@ export default function RegisterPage() {
             onChange={e => setForm({ ...form, password: e.target.value })}
             required
           />
-          <TextField
-            fullWidth
-            select
-            label="I am registering as"
-            value={form.role}
-            onChange={e => setForm({ ...form, role: e.target.value })}
-          >
-            <MenuItem value="Student">Student</MenuItem>
-            <MenuItem value="MobilityUniversity">Partner university</MenuItem>
-          </TextField>
           <Button fullWidth type="submit" variant="contained" size="large" loading={loading}>
-            Create account
+            Register partner account
           </Button>
         </Stack>
       </form>

@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
 using Application.DTOs;
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.Enums;
+using Google.Apis.Auth;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,37 +14,85 @@ namespace API.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
+    private const string AllowedGoogleHostedDomain = "siswa.um.edu.my";
+
     private readonly AppDbContext _db;
     private readonly ITokenService _tokenService;
+    private readonly IGoogleTokenValidator _googleTokenValidator;
+    private readonly IConfiguration _config;
 
-    public AuthController(AppDbContext db, ITokenService tokenService)
+    public AuthController(
+        AppDbContext db,
+        ITokenService tokenService,
+        IGoogleTokenValidator googleTokenValidator,
+        IConfiguration config)
     {
         _db = db;
         _tokenService = tokenService;
+        _googleTokenValidator = googleTokenValidator;
+        _config = config;
     }
 
-    [HttpPost("register")]
-    public async Task<IActionResult> Register(RegisterDto dto)
+    [HttpPost("google")]
+    public async Task<IActionResult> GoogleLogin(GoogleLoginDto dto)
     {
-        if (await _db.Users.AnyAsync(u => u.Email == dto.Email))
-            return BadRequest("Email already registered.");
+        var clientId = _config["Google:ClientId"];
+        if (string.IsNullOrWhiteSpace(clientId) || clientId == "SET_IN_USER_SECRETS")
+            return StatusCode(StatusCodes.Status500InternalServerError, new
+            {
+                message = "Google authentication is not configured."
+            });
 
-        if (!Enum.TryParse<UserRole>(dto.Role, out var role))
-            return BadRequest("Invalid role. Use: Student, AcademicAdvisor, TdhepAdmin");
+        if (string.IsNullOrWhiteSpace(dto.Credential))
+            return Unauthorized(new { message = "Invalid Google credential." });
 
-        var user = new User
+        GoogleJsonWebSignature.Payload payload;
+        try
         {
-            Id = Guid.NewGuid(),
-            FullName = dto.FullName,
-            Email = dto.Email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
-            Role = role
-        };
-
-        _db.Users.Add(user);
-
-        if (role == UserRole.Student)
+            payload = await _googleTokenValidator.ValidateAsync(dto.Credential, clientId);
+        }
+        catch (InvalidJwtException)
         {
+            return Unauthorized(new { message = "Invalid Google token." });
+        }
+
+        if (!payload.EmailVerified)
+            return Unauthorized(new { message = "Google email address is not verified." });
+
+        var normalizedEmail = (payload.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var isAllowedDomain =
+            string.Equals(payload.HostedDomain, AllowedGoogleHostedDomain, StringComparison.OrdinalIgnoreCase) &&
+            normalizedEmail.EndsWith($"@{AllowedGoogleHostedDomain}", StringComparison.OrdinalIgnoreCase);
+
+        if (!isAllowedDomain)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                code = "DOMAIN_NOT_ALLOWED",
+                message = "Only @siswa.um.edu.my accounts are allowed."
+            });
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail);
+
+        if (user == null)
+        {
+            var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            var fullName = string.IsNullOrWhiteSpace(payload.Name)
+                ? normalizedEmail.Split('@')[0]
+                : payload.Name.Trim();
+
+            user = new User
+            {
+                Id = Guid.NewGuid(),
+                FullName = fullName,
+                Email = normalizedEmail,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(randomPassword),
+                Role = UserRole.Student
+            };
+
+            _db.Users.Add(user);
+
             var profile = new StudentProfile
             {
                 Id = Guid.NewGuid(),
@@ -50,8 +100,49 @@ public class AuthController : ControllerBase
                 AdvisorStatus = AdvisorStatus.Pending
             };
             _db.StudentProfiles.Add(profile);
+
+            await _db.SaveChangesAsync();
         }
 
+        var token = _tokenService.GenerateToken(user);
+
+        return Ok(new AuthResponseDto
+        {
+            Token = token,
+            UserId = user.Id,
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = user.Role.ToString()
+        });
+    }
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register(RegisterDto dto)
+    {
+        if (!Enum.TryParse<UserRole>(dto.Role, ignoreCase: true, out var role) || !Enum.IsDefined(role))
+            return BadRequest(new { message = "Invalid role." });
+
+        // Public self-registration is restricted strictly to Partner University accounts.
+        if (role != UserRole.MobilityUniversity)
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = "Public registration is only permitted for Partner University accounts."
+            });
+
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail))
+            return BadRequest(new { message = "Email already registered." });
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            FullName = dto.FullName.Trim(),
+            Email = normalizedEmail,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
+            Role = UserRole.MobilityUniversity
+        };
+
+        _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
         var token = _tokenService.GenerateToken(user);
@@ -69,7 +160,8 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginDto dto)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == dto.Email);
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail);
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             return Unauthorized("Invalid email or password.");

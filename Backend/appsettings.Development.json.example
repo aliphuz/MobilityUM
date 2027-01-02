@@ -18,6 +18,10 @@
     "ExpiryHours": 8
   },
 
+  "Google": {
+    "ClientId": "YOUR_GOOGLE_OAUTH_CLIENT_ID"
+  },
+
   "Mail": {
     "From": "your-email@example.com",
     "Host": "smtp.gmail.com",

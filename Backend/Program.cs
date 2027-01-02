@@ -61,6 +61,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 // Services
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
 
 // JWT Authentication
 var jwtKey = builder.Configuration["Jwt:Key"]!;

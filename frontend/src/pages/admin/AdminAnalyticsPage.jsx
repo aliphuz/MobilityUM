@@ -18,6 +18,7 @@ import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import EmptyState from '../../components/EmptyState'
 import { PageSkeleton } from '../../components/Skeletons'
+import CreateAccountCard from '../../components/admin/CreateAccountCard'
 import { tokens } from '../../theme'
 
 const chartTick = { fontSize: 12, fill: tokens.inkMuted }
@@ -184,6 +185,8 @@ export default function AdminAnalyticsPage() {
             </CardContent>
           </Card>
         )}
+
+        <CreateAccountCard />
       </Stack>
     </>
   )
